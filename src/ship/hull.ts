@@ -3,6 +3,7 @@ import { ShapeUtils } from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ShipParams } from '../params';
 import { lerp, smoothstep } from './geometry';
+import { hash01, smoothNoise } from './random';
 
 /**
  * Procedural hull.
@@ -29,6 +30,10 @@ import { lerp, smoothstep } from './geometry';
 export type HullRegion = 'bottom' | 'hull' | 'stripe' | 'castle' | 'trim' | 'inner' | 'deck';
 
 const STATIONS = 160;
+/** Deck is split into this many strips across, so it can show individual planks. */
+const DECK_PLANKS = 10;
+/** Plank length in model units (metres). */
+const PLANK_LENGTH = 4.2;
 
 /** Segments per side-interval. Change with care: ring size must stay constant. */
 const SIDE_INTERVALS: { region: HullRegion; n: number }[] = [
@@ -60,6 +65,7 @@ export class HullShape {
   readonly halfLength: number;
   readonly bulwarkThickness: number;
   readonly stripe: { offset: number; width: number };
+  private noise: { sheer: (t: number) => number; beam: (t: number) => number; rail: (t: number) => number };
 
   constructor(p: ShipParams, bulwarkThickness: number) {
     this.p = p;
@@ -67,6 +73,11 @@ export class HullShape {
     this.bulwarkThickness = bulwarkThickness;
     const width = p.cannonsPerSide > 0 ? Math.max(0.7, p.cannonSize * 1.05) : 0.5;
     this.stripe = { offset: 0.3, width };
+    this.noise = {
+      sheer: smoothNoise(p.seed, 'sheer', 1.5),
+      beam: smoothNoise(p.seed, 'beam', 1.2),
+      rail: smoothNoise(p.seed, 'rail', 4),
+    };
   }
 
   station(t: number): Station {
@@ -74,7 +85,8 @@ export class HullShape {
     const z = -this.halfLength + t * p.length;
     const e = Math.abs(2 * t - 1);
     const keelY = -p.draft * (1 - p.keelRocker * e ** 3);
-    const sheerY = p.freeboard + p.sheer * e ** 2 * (t < 0.5 ? 0.85 : 1);
+    // Handmade wobble: a slightly uneven sheer line.
+    const sheerY = p.freeboard + p.sheer * e ** 2 * (t < 0.5 ? 0.85 : 1) + p.wobble * 0.006 * p.length * this.noise.sheer(t);
 
     let castle = 0;
     const w = 0.012;
@@ -88,10 +100,21 @@ export class HullShape {
       keelY,
       sheerY,
       deckY,
-      railY: deckY + p.bulwarkHeight,
+      railY: deckY + p.bulwarkHeight + this.railWobble(t),
       halfBeam: this.halfBeam(t),
       fullness: this.fullness(t),
     };
+  }
+
+  /**
+   * Rails that sag between (invisible) stanchions every ~3.5 m, plus a little
+   * irregularity: the "flimsy" look. Zero when wobble is zero.
+   */
+  private railWobble(t: number): number {
+    const w = this.p.wobble;
+    if (w === 0) return 0;
+    const sag = Math.abs(Math.sin((Math.PI * t * this.p.length) / 3.5));
+    return w * (0.1 * this.noise.rail(t) - 0.16 * sag * Math.min(1, this.p.bulwarkHeight));
   }
 
   /** Plan-view half-width at the sheer line. */
@@ -112,7 +135,8 @@ export class HullShape {
       const b = 0.85 + 0.6 * p.bowSharpness;
       f = Math.max(0, 1 - u ** a) ** b;
     }
-    return Math.max(B * f, B * 0.05 + 0.04);
+    const wobble = 1 + this.p.wobble * 0.03 * this.noise.beam(t);
+    return Math.max(B * f * wobble, B * 0.05 + 0.04);
   }
 
   fullness(t: number): number {
@@ -191,7 +215,7 @@ export class HullShape {
 
     const top = pts[pts.length - 1];
     const deckY = top.y;
-    const railY = deckY + p.bulwarkHeight;
+    const railY = deckY + Math.max(0.15, st.railY - st.deckY);
     const inner = top.x - Math.min(this.bulwarkThickness, top.x * 0.5);
     pts.push(new THREE.Vector3(top.x * 0.985, railY, top.z));
     pts.push(new THREE.Vector3(inner, railY, top.z));
@@ -201,43 +225,60 @@ export class HullShape {
   }
 
   /**
-   * Indexed, watertight hull geometry plus a region label for every triangle.
+   * Indexed, watertight hull geometry plus, for every triangle, a region label
+   * and a shade factor (per-plank colour variation).
    */
-  buildSolid(): { geometry: THREE.BufferGeometry; regions: HullRegion[] } {
+  buildSolid(): { geometry: THREE.BufferGeometry; regions: HullRegion[]; shades: number[] } {
     const rings: THREE.Vector3[][] = [];
-    let half: HullRegion[] = [];
+    let segRegion: HullRegion[] = [];
     for (let j = 0; j <= STATIONS; j++) {
       const st = this.station(j / STATIONS);
       const { pts, regions } = this.halfRing(st);
-      half = regions;
+      // Ring: starboard chain (keel → inner deck edge), deck strips across,
+      // then the mirrored port chain back down to the keel.
+      const innerDeck = pts[pts.length - 1];
+      const deck: THREE.Vector3[] = [];
+      for (let i = 1; i < DECK_PLANKS; i++) {
+        deck.push(new THREE.Vector3(lerp(innerDeck.x, -innerDeck.x, i / DECK_PLANKS), innerDeck.y, innerDeck.z));
+      }
       const port = pts
         .slice(1)
         .reverse()
         .map((v) => new THREE.Vector3(-v.x, v.y, v.z));
-      rings.push([...pts, ...port]);
+      rings.push([...pts, ...deck, ...port]);
+      if (j === 0) segRegion = [...regions, ...new Array<HullRegion>(DECK_PLANKS).fill('deck'), ...[...regions].reverse()];
     }
 
     const n = rings[0].length; // ring size
-    const m = half.length + 1; // points in starboard chain
-    // Region of segment k → k+1 around the ring.
-    const segRegion: HullRegion[] = [];
-    for (let k = 0; k < n; k++) {
-      if (k < m - 1) segRegion.push(half[k]);
-      else if (k === m - 1) segRegion.push('deck');
-      else segRegion.push(half[n - 1 - k]);
-    }
+    if (segRegion.length !== n) throw new Error('hull ring/region mismatch');
 
     const positions = new Float32Array(rings.length * n * 3);
     rings.forEach((ring, j) => ring.forEach((v, k) => positions.set([v.x, v.y, v.z], (j * n + k) * 3)));
 
+    // Plank shading: every ring segment is a strake; planks end at staggered butt joints.
+    const amplitude: Record<HullRegion, number> = { hull: 0.13, castle: 0.12, deck: 0.1, inner: 0.07, bottom: 0.05, stripe: 0.04, trim: 0 };
+    const plankShade = (region: HullRegion, k: number, z: number) => {
+      const a = amplitude[region];
+      if (a === 0) return 1;
+      // Mirror port strakes onto starboard ones so the ship stays symmetric.
+      const strake = Math.min(k, n - 1 - k);
+      const offset = hash01(strake, 17) * PLANK_LENGTH;
+      const plank = Math.floor((z + this.halfLength + offset) / PLANK_LENGTH);
+      return 1 + a * (hash01(strake, plank) * 2 - 1) - (strake % 2 ? a * 0.3 : 0);
+    };
+
     const indices: number[] = [];
     const triRegions: HullRegion[] = [];
+    const shades: number[] = [];
     for (let j = 0; j < STATIONS; j++) {
+      const z = -this.halfLength + ((j + 0.5) / STATIONS) * this.p.length;
       for (let k = 0; k < n; k++) {
         const k2 = (k + 1) % n;
         const a = j * n + k, b = j * n + k2, c = (j + 1) * n + k2, d = (j + 1) * n + k;
         indices.push(a, b, c, a, c, d);
+        const shade = plankShade(segRegion[k], k, z);
         triRegions.push(segRegion[k], segRegion[k]);
+        shades.push(shade, shade);
       }
     }
 
@@ -256,6 +297,7 @@ export class HullShape {
         indices.push(ringIndex * n + i0, ringIndex * n + i1, ringIndex * n + i2);
         const cy = (ring[a].y + ring[b].y + ring[c].y) / 3;
         triRegions.push(capRegion(cy));
+        shades.push(1);
       }
     };
     addCap(0, -1);
@@ -264,22 +306,33 @@ export class HullShape {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setIndex(indices);
-    return { geometry, regions: triRegions };
+    return { geometry, regions: triRegions, shades };
   }
 }
 
-/** Colour every triangle by region; non-indexed with creased normals for crisp edges. */
+/**
+ * Colour every triangle by region; non-indexed with creased normals for crisp edges.
+ * `color` carries the per-plank shading for display; `baseColor` holds the flat
+ * region colour, which is what the 3MF exporter uses (one part per real colour).
+ */
 export function colorHull(
-  solid: { geometry: THREE.BufferGeometry; regions: HullRegion[] },
+  solid: { geometry: THREE.BufferGeometry; regions: HullRegion[]; shades: number[] },
   colors: Record<HullRegion, THREE.Color>,
 ): THREE.BufferGeometry {
   const g = toCreasedNormals(solid.geometry, THREE.MathUtils.degToRad(35));
   const count = g.getAttribute('position').count;
   const col = new Float32Array(count * 3);
+  const base = new Float32Array(count * 3);
+  const shaded = new THREE.Color();
   for (let tri = 0; tri < count / 3; tri++) {
     const c = colors[solid.regions[tri]];
-    for (let v = 0; v < 3; v++) col.set([c.r, c.g, c.b], (tri * 3 + v) * 3);
+    shaded.copy(c).multiplyScalar(solid.shades[tri]);
+    for (let v = 0; v < 3; v++) {
+      col.set([shaded.r, shaded.g, shaded.b], (tri * 3 + v) * 3);
+      base.set([c.r, c.g, c.b], (tri * 3 + v) * 3);
+    }
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('baseColor', new THREE.BufferAttribute(base, 3));
   return g;
 }

@@ -3,6 +3,8 @@ import type { ShipParams } from '../params';
 import { boxAt, cylinderBetween, lerp, thickSurface } from './geometry';
 import { colorHull, HullShape, type HullRegion } from './hull';
 import { makeFlagTexture } from './flagTexture';
+import { addAnchor, addDeckClutter, addFigurehead, addOrnateStern, addWales, type PartKit } from './details';
+import { rngFor, signed } from './random';
 
 /**
  * Assemble the whole ship from the parameter set.
@@ -109,6 +111,16 @@ export function buildShip(p: ShipParams): BuiltShip {
   const trim = mat(p.trimColor, { metalness: 0.45, roughness: 0.45 });
   const dark = mat('#140d08');
 
+  const kit: PartKit = { p, hull, minT, mat, add };
+  /** Handmade wobble: a seeded random offset in [-amount, amount] * wobble. */
+  const wobbler = (label: string) => {
+    const rng = rngFor(p.seed, label);
+    return (amount: number) => p.wobble * amount * signed(rng);
+  };
+  if (p.wales) addWales(kit);
+  /** Places on deck that clutter must keep clear of (t along the hull, radius in metres). */
+  const keepClear: { t: number; radius: number }[] = [];
+
   // ---------------------------------------------------------------- deck details
   const layout = p.mastCount > 0 ? mastLayout(p.mastCount) : [];
   const deckDetailTs: number[] = [];
@@ -119,6 +131,7 @@ export function buildShip(p: ShipParams): BuiltShip {
     if (st.deckY - st.sheerY > 0.2) continue; // skip on castles
     const w = hull.innerHalfWidth(t, st) * 0.7;
     const hatch = boxAt(new THREE.Vector3(0, st.deckY + 0.15, st.z), w, 0.5, Math.min(2.2, p.length * 0.06));
+    keepClear.push({ t, radius: 1.3 });
     add(hatch, mat(new THREE.Color(p.deckColor).multiplyScalar(0.7).getStyle()), 'hatch', group, p.deckColor);
   }
 
@@ -126,6 +139,7 @@ export function buildShip(p: ShipParams): BuiltShip {
     // Ship's wheel on the stern castle.
     const t = p.sternCastleLength * 0.62;
     const st = hull.station(t);
+    keepClear.push({ t, radius: 1.3 });
     const r = 0.75;
     const tube = Math.max(0.09, minT * 0.55);
     const wheelY = st.deckY + 1.15;
@@ -167,6 +181,7 @@ export function buildShip(p: ShipParams): BuiltShip {
     const cs = p.cannonSize;
     const iron = mat(p.cannonColor, { metalness: 0.6, roughness: 0.4 });
     const t0 = 0.22, t1 = 0.78;
+    const jitter = wobbler('cannons');
     for (let i = 0; i < n; i++) {
       const t = n === 1 ? 0.5 : lerp(t0, t1, i / (n - 1));
       const st = hull.station(t);
@@ -176,18 +191,15 @@ export function buildShip(p: ShipParams): BuiltShip {
       const portSize = 0.62 * cs;
       const r = Math.max(0.17 * cs, minT * 0.6);
       for (const side of [1, -1]) {
-        add(boxAt(new THREE.Vector3(side * (x - 0.05), y, z), 0.3, portSize, portSize), dark, 'gunport', group, '#140d08');
-        add(
-          cylinderBetween(new THREE.Vector3(side * (x - 0.4), y, z), new THREE.Vector3(side * (x + 1.0 * cs), y, z), r * 1.15, r, 10),
-          iron,
-          'cannon',
-        );
-        // Muzzle ring
-        add(
-          cylinderBetween(new THREE.Vector3(side * (x + 0.85 * cs), y, z), new THREE.Vector3(side * (x + 1.0 * cs), y, z), r * 1.3, r * 1.3, 10),
-          iron,
-          'cannon',
-        );
+        const ps = portSize * (1 + jitter(0.15));
+        add(boxAt(new THREE.Vector3(side * (x - 0.05), y + jitter(0.06), z), 0.3, ps, ps), dark, 'gunport', group, '#140d08');
+        // Each barrel aims a little differently when the wobble is up.
+        const breech = new THREE.Vector3(side * (x - 0.4), y, z);
+        const aim = new THREE.Vector3(side, jitter(0.12), jitter(0.18)).normalize();
+        const muzzle = breech.clone().addScaledVector(aim, 1.0 * cs + 0.4);
+        add(cylinderBetween(breech, muzzle, r * 1.15, r, 10), iron, 'cannon');
+        const ringStart = muzzle.clone().addScaledVector(aim, -0.15 * cs);
+        add(cylinderBetween(ringStart, muzzle, r * 1.3, r * 1.3, 10), iron, 'cannon');
       }
     }
   }
@@ -205,11 +217,17 @@ export function buildShip(p: ShipParams): BuiltShip {
     const h = Math.min(1.9, castleH * 0.55);
     const y = st0.sheerY + castleH * 0.5;
     const glass = mat('#ffcf73', { emissive: '#ff9d2e', emissiveIntensity: 0.9, roughness: 0.3 });
+    const jitter = wobbler('windows');
     for (let i = 0; i < n; i++) {
       const x = -span / 2 + cell * (i + 0.5);
-      const z = hull.zAt(0, y, st0);
-      add(boxAt(new THREE.Vector3(x, y, z - 0.05), w + 0.28, h + 0.28, 0.3), trim, 'window-frame', group, p.trimColor);
-      add(boxAt(new THREE.Vector3(x, y, z - 0.12), w, h, 0.3), glass, 'window', group, '#ffcf73');
+      const wy = y + jitter(0.12);
+      const z = hull.zAt(0, wy, st0);
+      const ww = w * (1 + jitter(0.12));
+      const wh = h * (1 + jitter(0.1));
+      const crooked = (g: THREE.BufferGeometry, zz: number) =>
+        g.rotateZ(jitter(0.12)).translate(x, wy, zz);
+      add(crooked(new THREE.BoxGeometry(ww + 0.28, wh + 0.28, 0.3), z - 0.05), trim, 'window-frame', group, p.trimColor);
+      add(crooked(new THREE.BoxGeometry(ww, wh, 0.3), z - 0.12), glass, 'window', group, '#ffcf73');
     }
   }
 
@@ -217,9 +235,10 @@ export function buildShip(p: ShipParams): BuiltShip {
     const lamp = mat('#ffd27a', { emissive: '#ffb347', emissiveIntensity: 1.2, roughness: 0.3 });
     const xs = p.sternCastle ? [-1, 1] : [0];
     const inner = hull.innerHalfWidth(0.015);
+    const lean = wobbler('lanterns');
     for (const s of xs) {
       const base = new THREE.Vector3(s * inner * 0.7, st0.railY - 0.1, sternZ + 0.35);
-      const postTop = base.clone().add(new THREE.Vector3(0, 1.1, -0.35));
+      const postTop = base.clone().add(new THREE.Vector3(lean(0.3), 1.1, -0.35 + lean(0.15)));
       add(cylinderBetween(base, postTop, Math.max(0.1, minT * 0.6)), wood, 'lantern-post');
       const body = cylinderBetween(postTop, postTop.clone().add(new THREE.Vector3(0, 0.75, 0)), 0.32, 0.38, 8);
       add(body, lamp, 'lantern', group, '#ffd27a');
@@ -240,7 +259,8 @@ export function buildShip(p: ShipParams): BuiltShip {
     const st = hull.station(t);
     const base = new THREE.Vector3(0, st.deckY + 0.4, hull.zAt(t, st.deckY, st) - 1.5);
     const ang = THREE.MathUtils.degToRad(18);
-    const dir = new THREE.Vector3(0, Math.sin(ang), Math.cos(ang));
+    const bend = wobbler('bowsprit');
+    const dir = new THREE.Vector3(bend(0.05), Math.sin(ang) + bend(0.04), Math.cos(ang)).normalize();
     const tip = base.clone().addScaledVector(dir, p.bowspritLength + 1.5);
     const r = Math.max(0.3, minT * 0.9);
     add(cylinderBetween(base, tip, r, r * 0.55, 10), wood, 'bowsprit');
@@ -255,13 +275,17 @@ export function buildShip(p: ShipParams): BuiltShip {
   const mastPoint = (mast: THREE.Object3D, y: number) => mast.localToWorld(new THREE.Vector3(0, y, 0));
   const masts: { obj: THREE.Group; H: number; t: number }[] = [];
 
-  for (const m of layout) {
+  for (const [mi, m] of layout.entries()) {
     const st = hull.station(m.t);
+    keepClear.push({ t: m.t, radius: 1.2 });
     const H = p.mastHeight * m.scale;
+    const jitter = wobbler(`mast-${mi}`);
     const mast = new THREE.Group();
     mast.name = 'mast-group';
     mast.position.set(0, st.deckY, st.z);
-    mast.rotation.x = -THREE.MathUtils.degToRad(p.mastRake);
+    // A bit of extra rake and a sideways lean: nothing on this ship is quite plumb.
+    mast.rotation.x = -THREE.MathUtils.degToRad(p.mastRake + jitter(3));
+    mast.rotation.z = THREE.MathUtils.degToRad(jitter(2.5));
     group.add(mast);
     mast.updateMatrixWorld(true);
     masts.push({ obj: mast, H, t: m.t });
@@ -282,19 +306,36 @@ export function buildShip(p: ShipParams): BuiltShip {
         const top = y0 + (k + 1) * span;
         const ry = Math.max(0.13 * m.scale, minT * 0.75);
         const yardZ = rb * 0.6;
+        // Crooked yards (slope) and a ragged, uneven foot on the sail.
+        const headSlope = jitter(0.06);
+        const footSlope = headSlope * 0.6 + jitter(0.04);
+        const hemPhase = jitter(Math.PI);
+        const halfYard = head / 2 + 0.5;
         add(
-          cylinderBetween(new THREE.Vector3(-head / 2 - 0.5, top, yardZ), new THREE.Vector3(head / 2 + 0.5, top, yardZ), ry, ry, 8),
+          cylinderBetween(
+            new THREE.Vector3(-halfYard, top - halfYard * headSlope, yardZ),
+            new THREE.Vector3(halfYard, top + halfYard * headSlope, yardZ),
+            ry,
+            ry,
+            8,
+          ),
           wood,
           'yard',
           mast,
         );
         const belly = p.sailBillow * 0.2 * foot;
+        const ripple = p.wobble * 0.035 * foot;
         const sail = thickSurface(
           (u, v) => {
             const width = lerp(foot, head, v);
-            const y = lerp(bottom, top, v);
-            const z = yardZ + belly * Math.sin(Math.PI * u) ** 0.8 * (1 - v * v) * (0.55 + 0.45 * (1 - v));
-            return new THREE.Vector3((u - 0.5) * width, y, z);
+            const x = (u - 0.5) * width;
+            const hem = p.wobble * 0.25 * Math.sin(u * Math.PI * 3 + hemPhase) * (1 - v);
+            const y = lerp(bottom + x * footSlope + hem, top + x * headSlope, v);
+            const z =
+              yardZ +
+              belly * Math.sin(Math.PI * u) ** 0.8 * (1 - v * v) * (0.55 + 0.45 * (1 - v)) +
+              ripple * Math.sin(u * Math.PI * 4 + v * 2 + hemPhase) * Math.sin(Math.PI * u) * (1 - v);
+            return new THREE.Vector3(x, y, z);
           },
           new THREE.Vector3(0, 0, 1),
           sailT,
@@ -316,9 +357,9 @@ export function buildShip(p: ShipParams): BuiltShip {
         new THREE.Vector2(rn - wall, hN),
         new THREE.Vector2(rn * 0.8 - wall, wall),
         new THREE.Vector2(0, wall),
-      ].reverse();
+      ];
       const nest = new THREE.LatheGeometry(profile, 20);
-      nest.translate(0, 0.92 * H - 0.3, 0);
+      nest.rotateZ(jitter(0.08)).translate(0, 0.92 * H - 0.3, 0);
       add(nest, wood, 'crows-nest', mast);
     }
   }
@@ -385,6 +426,13 @@ export function buildShip(p: ShipParams): BuiltShip {
     disposables.push(flagMat);
     add(flagGeom, flagMat, 'flag', parent, p.flagColor);
   }
+
+  // ---------------------------------------------------------------- details & character
+  addFigurehead(kit);
+  if (p.ornateStern) addOrnateStern(kit);
+  if (p.bowsprit) keepClear.push({ t: 0.95, radius: 2 });
+  addDeckClutter(kit, keepClear);
+  if (p.anchor) addAnchor(kit);
 
   // ---------------------------------------------------------------- stand
   if (p.stand && !p.waterlineModel) {

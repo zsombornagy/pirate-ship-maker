@@ -5,13 +5,15 @@ export type SurfaceFn = (u: number, v: number) => THREE.Vector3;
 /**
  * Turn a parametric surface into a closed, printable solid by offsetting it
  * along `dir` by ±thickness/2 and stitching the borders together.
+ * Pass `dir = null` to offset along the surface's own normal instead (for
+ * strips that follow a curved hull).
  *
  * The result is watertight and consistently wound (outward normals), which is
  * what slicers need. UVs on both faces are (u, v); the rim gets (0, 0).
  */
 export function thickSurface(
   fn: SurfaceFn,
-  dir: THREE.Vector3,
+  dir: THREE.Vector3 | null,
   thickness: number,
   nu: number,
   nv: number,
@@ -22,18 +24,27 @@ export function thickSurface(
   }
 
   // Make the "front" layer the one on the du × dv side so winding is outward.
-  const c = fn(0.5, 0.5);
-  const du = fn(0.5 + 1e-3, 0.5).sub(c);
-  const dv = fn(0.5, 0.5 + 1e-3).sub(c);
-  const n = dir.clone().normalize();
-  if (new THREE.Vector3().crossVectors(du, dv).dot(n) < 0) n.negate();
-  const half = n.multiplyScalar(thickness / 2);
+  const normalAt = (u: number, v: number) => {
+    const e = 1e-3;
+    const uu = Math.min(1 - e, Math.max(e, u)), vv = Math.min(1 - e, Math.max(e, v));
+    const du = fn(uu + e, vv).sub(fn(uu - e, vv));
+    const dv = fn(uu, vv + e).sub(fn(uu, vv - e));
+    return du.cross(dv).normalize();
+  };
+  let fixedHalf: THREE.Vector3 | null = null;
+  if (dir) {
+    const n = dir.clone().normalize();
+    if (normalAt(0.5, 0.5).dot(n) < 0) n.negate();
+    fixedHalf = n.multiplyScalar(thickness / 2);
+  }
 
   const count = grid.length;
   const positions = new Float32Array(count * 2 * 3);
   const uvs = new Float32Array(count * 2 * 2);
   for (let k = 0; k < count; k++) {
     const p = grid[k];
+    const half =
+      fixedHalf ?? normalAt((k % (nu + 1)) / nu, Math.floor(k / (nu + 1)) / nv).multiplyScalar(thickness / 2);
     positions.set([p.x + half.x, p.y + half.y, p.z + half.z], k * 3);
     positions.set([p.x - half.x, p.y - half.y, p.z - half.z], (count + k) * 3);
     const u = (k % (nu + 1)) / nu;
@@ -70,6 +81,70 @@ export function thickSurface(
   geom.setIndex(indices);
   geom.computeVertexNormals();
   return geom;
+}
+
+/**
+ * Closed tube along a polyline, with per-point radius and capped ends.
+ * Uses parallel-transport frames so the tube doesn't twist.
+ */
+export function tube(points: THREE.Vector3[], radii: number | number[], radial = 10): THREE.BufferGeometry {
+  const n = points.length;
+  const r = (i: number) => (typeof radii === 'number' ? radii : radii[i]);
+  const tangents = points.map((_, i) => {
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(n - 1, i + 1)];
+    return b.clone().sub(a).normalize();
+  });
+  // Initial normal: any vector not parallel to the first tangent.
+  const t0 = tangents[0];
+  const helper = Math.abs(t0.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  let normal = new THREE.Vector3().crossVectors(t0, helper).normalize();
+
+  const positions: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (i > 0) {
+      // Parallel transport: rotate the previous normal by the change in tangent.
+      const q = new THREE.Quaternion().setFromUnitVectors(tangents[i - 1], tangents[i]);
+      normal = normal.applyQuaternion(q).normalize();
+    }
+    const binormal = new THREE.Vector3().crossVectors(tangents[i], normal);
+    for (let k = 0; k < radial; k++) {
+      const a = (k / radial) * Math.PI * 2;
+      const p = points[i]
+        .clone()
+        .addScaledVector(normal, Math.cos(a) * r(i))
+        .addScaledVector(binormal, Math.sin(a) * r(i));
+      positions.push(p.x, p.y, p.z);
+    }
+  }
+  const startCap = n * radial;
+  const endCap = startCap + 1;
+  positions.push(points[0].x, points[0].y, points[0].z, points[n - 1].x, points[n - 1].y, points[n - 1].z);
+
+  const indices: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    for (let k = 0; k < radial; k++) {
+      const k2 = (k + 1) % radial;
+      const a = i * radial + k, b = i * radial + k2, c = (i + 1) * radial + k2, d = (i + 1) * radial + k;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+  for (let k = 0; k < radial; k++) {
+    const k2 = (k + 1) % radial;
+    indices.push(startCap, k2, k);
+    indices.push(endCap, (n - 1) * radial + k, (n - 1) * radial + k2);
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Sample a curve function into points, for `tube`. */
+export function sampleCurve(fn: (s: number) => THREE.Vector3, segments: number): THREE.Vector3[] {
+  return Array.from({ length: segments + 1 }, (_, i) => fn(i / segments));
 }
 
 /** Cylinder between two points (closed, so it prints). */

@@ -47,7 +47,8 @@ export function collectPrintModel(root: THREE.Object3D, printLengthMm: number): 
     if (!mesh.isMesh || !isPrintable(mesh)) return;
     const geom = mesh.geometry as THREE.BufferGeometry;
     const posAttr = geom.getAttribute('position');
-    const colAttr = geom.getAttribute('color');
+    // Prefer flat base colours (no plank shading) so the 3MF gets one part per real colour.
+    const colAttr = geom.getAttribute('baseColor') ?? geom.getAttribute('color');
     const index = geom.getIndex();
     const matrix = new THREE.Matrix4().multiplyMatrices(toZUp, rootInv).multiply(mesh.matrixWorld);
 

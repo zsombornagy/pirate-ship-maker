@@ -12,7 +12,13 @@ import type { PrintModel } from './collect';
 
 interface MeshObject {
   name: string;
-  positions: Float32Array;
+  /**
+   * The source meshes in this object. Vertices are welded within each shell
+   * only: welding across shells would stitch touching parts together into a
+   * non-manifold mesh.
+   */
+  shells: Float32Array[];
+  /** One colour per triangle, across all shells in order. */
   triColors: string[];
   multiColor: boolean;
 }
@@ -20,25 +26,25 @@ interface MeshObject {
 export function to3MF(model: PrintModel, title = 'Pirate ship'): Uint8Array {
   // Group single-colour parts by colour; keep multi-colour parts on their own.
   const objects: MeshObject[] = [];
-  const byColor = new Map<string, { positions: number[]; names: Set<string> }>();
+  const byColor = new Map<string, { shells: Float32Array[]; tris: number; names: Set<string> }>();
   for (const part of model.parts) {
     if (part.triColors.length === 0) continue;
     if (part.multiColor) {
-      objects.push({ ...part });
+      objects.push({ name: part.name, shells: [part.positions], triColors: part.triColors, multiColor: true });
       continue;
     }
     const color = part.triColors[0];
     let g = byColor.get(color);
-    if (!g) byColor.set(color, (g = { positions: [], names: new Set() }));
-    for (let i = 0; i < part.positions.length; i++) g.positions.push(part.positions[i]);
+    if (!g) byColor.set(color, (g = { shells: [], tris: 0, names: new Set() }));
+    g.shells.push(part.positions);
+    g.tris += part.triColors.length;
     g.names.add(part.name);
   }
   for (const [color, g] of byColor) {
-    const tris = g.positions.length / 9;
     objects.push({
       name: [...g.names].slice(0, 4).join(', ') + (g.names.size > 4 ? ', …' : ''),
-      positions: new Float32Array(g.positions),
-      triColors: new Array(tris).fill(color),
+      shells: g.shells,
+      triColors: new Array(g.tris).fill(color),
       multiColor: false,
     });
   }
@@ -100,32 +106,33 @@ export function to3MF(model: PrintModel, title = 'Pirate ship'): Uint8Array {
 }
 
 function meshObjectXml(id: number, obj: MeshObject, pid: number, colorId: (c: string) => number): string {
-  // Weld identical vertices (3MF wants an indexed mesh).
-  const vertIndex = new Map<string, number>();
   const verts: string[] = [];
   const tris: string[] = [];
-  const p = obj.positions;
-  const vid = (k: number) => {
-    const x = fmt(p[k]), y = fmt(p[k + 1]), z = fmt(p[k + 2]);
-    const key = `${x},${y},${z}`;
-    let i = vertIndex.get(key);
-    if (i === undefined) {
-      i = verts.length;
-      vertIndex.set(key, i);
-      verts.push(`<vertex x="${x}" y="${y}" z="${z}"/>`);
-    }
-    return i;
-  };
   const baseColor = colorId(obj.triColors[0]);
-  for (let t = 0; t < obj.triColors.length; t++) {
-    const a = vid(t * 9), b = vid(t * 9 + 3), c = vid(t * 9 + 6);
-    if (a === b || b === c || a === c) continue; // collapsed by welding
-    const ci = colorId(obj.triColors[t]);
-    tris.push(
-      obj.multiColor
-        ? `<triangle v1="${a}" v2="${b}" v3="${c}" pid="${pid}" p1="${ci}"/>`
-        : `<triangle v1="${a}" v2="${b}" v3="${c}"/>`,
-    );
+  let t = 0; // triangle counter across shells, for triColors
+  for (const p of obj.shells) {
+    // Weld identical vertices within this shell (3MF wants an indexed mesh).
+    const vertIndex = new Map<string, number>();
+    const vid = (k: number) => {
+      const x = fmt(p[k]), y = fmt(p[k + 1]), z = fmt(p[k + 2]);
+      const key = `${x},${y},${z}`;
+      let i = vertIndex.get(key);
+      if (i === undefined) {
+        i = verts.length;
+        vertIndex.set(key, i);
+        verts.push(`<vertex x="${x}" y="${y}" z="${z}"/>`);
+      }
+      return i;
+    };
+    for (let k = 0; k < p.length; k += 9, t++) {
+      const a = vid(k), b = vid(k + 3), c = vid(k + 6);
+      if (a === b || b === c || a === c) continue; // collapsed by welding
+      tris.push(
+        obj.multiColor
+          ? `<triangle v1="${a}" v2="${b}" v3="${c}" pid="${pid}" p1="${colorId(obj.triColors[t])}"/>`
+          : `<triangle v1="${a}" v2="${b}" v3="${c}"/>`,
+      );
+    }
   }
   return (
     `<object id="${id}" type="model" pid="${pid}" pindex="${baseColor}" name="${escapeXml(obj.name)}">` +

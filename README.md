@@ -11,11 +11,15 @@ Every part of the ship is generated from parameters, including the hull, castles
 | Galleon preset | Ready to print, on a display stand |
 | --- | --- |
 | ![A galleon with red castles and a blue gun stripe](docs/screenshot-galleon.png) | ![A brigantine on a printable display stand](docs/screenshot-print.png) |
+| **Details: skull figurehead, anchor, deck clutter** | **Ghost Ship with maximum handmade wobble** |
+| ![A black-and-red sloop with a skull figurehead, hanging anchor, barrels and a ship's wheel](docs/screenshot-details.png) | ![A pale-green ghost ship with sagging rails, crooked yards and ragged sails](docs/screenshot-ghost.png) |
 
 ## Features
 
 - **Modular, parametric ship.** Choose 0–3 masts with 0–3 sails each, a jib and bowsprit, a stern castle with lit windows, a forecastle, up to 14 cannons per side, a crow's nest, a ship's wheel, lanterns and a rudder.
-- **More than 50 controls.** Hull length, beam, draft, freeboard, bow sharpness, stern fullness, sheer, keel rocker, overhangs, tumblehome, sail billow, mast rake and more.
+- **Details & character.** Choose a figurehead (serpent, scroll or skull). Add a carved stern with gilded mouldings, corner columns and a crest, plus raised wales along the hull, individually shaded planks with staggered butt joints, a hanging anchor on its cathead, and deck clutter (barrels, crates, rope coils, cannonball piles).
+- **Handmade wobble.** One slider makes the ship look hand-built rather than machined: rails sag between stanchions, the sheer line goes uneven, masts lean, yards sit crooked, sail hems turn ragged, and cannons aim a little off. The wobble is seeded, so a share link or a print reproduces exactly the same imperfections.
+- **More than 60 controls.** Hull length, beam, draft, freeboard, bow sharpness, stern fullness, sheer, keel rocker, overhangs, tumblehome, sail billow, mast rake and more.
 - **Color pickers** for every surface. The hull is painted by region: below the waterline, the gun stripe, castle walls, deck and gilded trim.
 - **Jolly Roger.** Choose a skull and crossbones, crossed cutlasses, or a winged hourglass. Each symbol is drawn with canvas paths, so there are no image assets.
 - **Presets and randomizer.** Start from a Sloop, Brigantine, Galleon or Ghost Ship, or roll a random ship. Random ships take their colors from curated palettes.
@@ -59,12 +63,13 @@ Sails, the jib, flags and the rudder start as parametric surfaces `(u, v) → po
 
 `npm test` runs Vitest checks for:
 - **Watertight solids.** Every directed edge of the hull must appear exactly once, along with its reverse. This is checked for each preset, extreme settings, and 25 random ships. Every other printable mesh is checked the same way.
-- **Outward normals.** Each solid must have a positive signed volume.
+- **Outward normals.** Each solid must have a positive signed volume. This check caught an inside-out crow's nest and inside-out barrels.
+- **Deterministic wobble.** The same seed must give the same ship, and a different seed must give a different one.
 - **Export size and placement.** Exports must be exactly the requested length and rest on z = 0.
 - **Valid files.** The STL must have the correct size, and the 3MF must be a valid package whose triangles all reference existing vertices.
 - **Safe share links.** Links must round-trip, and untrusted input is clamped and filtered.
 
-I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). All 86 shells in the STL and all 11 parts in the 3MF are watertight.
+I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). With every detail turned on and the wobble at maximum, all 156 shells in the STL are watertight, and every edge in the 3MF pairs up exactly once in each direction.
 
 ## Printing tips
 
@@ -93,8 +98,10 @@ src/
   presets.ts         presets + palette-aware randomizer
   ship/
     hull.ts          lofted, region-colored, watertight hull
-    geometry.ts      thickSurface, cylinders, watertightness check
+    geometry.ts      thickSurface, capped tubes, cylinders, watertightness check
     buildShip.ts     assembles all modules into a THREE.Group
+    details.ts       figureheads, stern carvings, wales, deck clutter, anchor
+    random.ts        seeded noise for the handmade wobble
     flagTexture.ts   procedurally drawn flags
   scene/viewer.ts    renderer, lights, animated sea, camera
   ui/panel.ts        control panel generated from the schema

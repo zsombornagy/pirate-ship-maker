@@ -8,6 +8,7 @@
  */
 
 export type FlagSymbol = 'skull' | 'swords' | 'hourglass' | 'plain';
+export type Figurehead = 'none' | 'serpent' | 'scroll' | 'skull';
 
 export interface ShipParams {
   // Hull
@@ -66,6 +67,16 @@ export interface ShipParams {
   flagSize: number;
   lanterns: boolean;
   rigging: boolean;
+
+  // Character
+  wobble: number;
+  seed: number;
+  wales: boolean;
+  figurehead: Figurehead;
+  figureheadColor: string;
+  ornateStern: boolean;
+  deckClutter: number;
+  anchor: boolean;
 
   // Print
   printLength: number;
@@ -169,6 +180,15 @@ export const DEFAULT_PARAMS: ShipParams = {
   lanterns: true,
   rigging: true,
 
+  wobble: 0.35,
+  seed: 7,
+  wales: true,
+  figurehead: 'serpent',
+  figureheadColor: '#d4af37',
+  ornateStern: true,
+  deckClutter: 0.5,
+  anchor: true,
+
   printLength: 200,
   waterlineModel: false,
   stand: false,
@@ -268,6 +288,30 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       { key: 'flagSymbolColor', label: 'Symbol', type: 'color', visibleIf: (p) => p.flag && p.flagSymbol !== 'plain' },
       { key: 'lanterns', label: 'Stern lanterns', type: 'toggle' },
       { key: 'rigging', label: 'Rigging lines (preview only)', type: 'toggle' },
+    ],
+  },
+  {
+    id: 'character',
+    title: 'Details & Character',
+    controls: [
+      { key: 'wobble', label: 'Handmade wobble', type: 'range', min: 0, max: 1, step: 0.01, hint: 'Sagging rails, leaning masts, crooked yards. 0 = perfectly straight.' },
+      { key: 'seed', label: 'Wobble seed', type: 'range', min: 1, max: 999, step: 1, hint: 'A different seed gives a different set of imperfections.', visibleIf: (p) => p.wobble > 0 },
+      { key: 'wales', label: 'Wales (raised hull bands)', type: 'toggle' },
+      {
+        key: 'figurehead',
+        label: 'Figurehead',
+        type: 'select',
+        options: [
+          { value: 'none', label: 'None' },
+          { value: 'serpent', label: 'Serpent' },
+          { value: 'scroll', label: 'Scroll' },
+          { value: 'skull', label: 'Skull' },
+        ],
+      },
+      { key: 'figureheadColor', label: 'Figurehead', type: 'color', visibleIf: (p) => p.figurehead !== 'none' },
+      { key: 'ornateStern', label: 'Ornate stern carvings', type: 'toggle' },
+      { key: 'deckClutter', label: 'Deck clutter', type: 'range', min: 0, max: 1, step: 0.05, hint: 'Barrels, crates, rope coils and cannonballs.' },
+      { key: 'anchor', label: 'Anchor', type: 'toggle' },
     ],
   },
   {

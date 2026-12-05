@@ -87,3 +87,13 @@ describe('thickSurface', () => {
     }
   });
 });
+
+describe('tube', () => {
+  it('is a closed, outward-facing solid even along a curling path', async () => {
+    const { tube, sampleCurve } = await import('../src/ship/geometry');
+    const pts = sampleCurve((s) => new THREE.Vector3(Math.cos(s * 9) * (2 - s), s * 3, Math.sin(s * 9) * (2 - s)), 40);
+    const g = tube(pts, pts.map((_, i) => 0.3 - i * 0.004), 10);
+    expect(isWatertight(g).ok).toBe(true);
+    expect(signedVolume(g)).toBeGreaterThan(0);
+  });
+});

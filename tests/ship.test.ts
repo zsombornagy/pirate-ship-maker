@@ -12,22 +12,58 @@ describe('buildShip', () => {
     const ship = buildShip(DEFAULT_PARAMS);
     const names = new Set<string>();
     ship.group.traverse((o) => names.add(o.name));
-    for (const n of ['hull', 'mast', 'sail', 'yard', 'cannon', 'flag', 'jib', 'bowsprit', 'crows-nest', 'rudder', 'window', 'lantern', 'rigging']) {
+    for (const n of ['hull', 'mast', 'sail', 'yard', 'cannon', 'flag', 'jib', 'bowsprit', 'crows-nest', 'rudder', 'window', 'lantern', 'rigging', 'wale', 'figurehead', 'stern-crest', 'stern-column', 'anchor', 'cathead']) {
       expect(names, n).toContain(n);
     }
     ship.dispose();
   });
 
   it('respects module toggles', () => {
-    const ship = buildShip({ ...DEFAULT_PARAMS, mastCount: 0, cannonsPerSide: 0, flag: false, bowsprit: false, lanterns: false });
+    const ship = buildShip({
+      ...DEFAULT_PARAMS,
+      mastCount: 0, cannonsPerSide: 0, flag: false, bowsprit: false, lanterns: false,
+      wales: false, figurehead: 'none', ornateStern: false, deckClutter: 0, anchor: false,
+    });
     const names = new Set<string>();
     ship.group.traverse((o) => names.add(o.name));
-    for (const n of ['mast', 'sail', 'cannon', 'flag', 'bowsprit', 'lantern', 'rigging']) expect(names, n).not.toContain(n);
+    for (const n of ['mast', 'sail', 'cannon', 'flag', 'bowsprit', 'lantern', 'rigging', 'wale', 'figurehead', 'stern-crest', 'anchor', 'barrel', 'crate', 'rope-coil']) {
+      expect(names, n).not.toContain(n);
+    }
     ship.dispose();
   });
 
-  it('every printable mesh is closed', () => {
-    const ship = buildShip({ ...DEFAULT_PARAMS, stand: true });
+  it('places deck clutter when asked', () => {
+    const ship = buildShip({ ...DEFAULT_PARAMS, deckClutter: 1 });
+    const names: string[] = [];
+    ship.group.traverse((o) => names.push(o.name));
+    const clutter = names.filter((n) => ['barrel', 'crate', 'rope-coil', 'cannonballs'].includes(n));
+    expect(clutter.length).toBeGreaterThan(10);
+    ship.dispose();
+  });
+
+  it('is deterministic: same seed, same ship; different seed, different wobble', () => {
+    const fingerprint = (seed: number) => {
+      const ship = buildShip({ ...DEFAULT_PARAMS, wobble: 1, seed, deckClutter: 1 });
+      const box = new THREE.Box3().setFromObject(ship.group);
+      let sum = 0;
+      ship.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) sum += m.geometry.getAttribute('position').count;
+      });
+      ship.dispose();
+      return `${box.min.toArray().map((v) => v.toFixed(5))}|${box.max.toArray().map((v) => v.toFixed(5))}|${sum}`;
+    };
+    expect(fingerprint(3)).toBe(fingerprint(3));
+    expect(fingerprint(3)).not.toBe(fingerprint(4));
+  });
+
+  it.each([
+    ['default', { stand: true }],
+    ['every figurehead and max wobble', { figurehead: 'scroll', wobble: 1, deckClutter: 1 }],
+    ['skull figurehead', { figurehead: 'skull', wobble: 0.8, seed: 99 }],
+    ['waterline model', { waterlineModel: true, wobble: 0.6 }],
+  ] as const)('every printable mesh is closed and outward-facing: %s', (_, patch) => {
+    const ship = buildShip({ ...DEFAULT_PARAMS, ...patch });
     ship.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -47,6 +83,14 @@ describe('buildShip', () => {
       }
       const open = [...edges.values()].filter((n) => n % 2 !== 0).length;
       expect(open, mesh.name).toBe(0);
+      // Positive signed volume = normals point outward.
+      let vol = 0;
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+        vol += a.dot(b.cross(c)) / 6;
+      }
+      expect(vol, `${mesh.name} volume`).toBeGreaterThan(0);
     });
     ship.dispose();
   });
