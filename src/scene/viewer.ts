@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const SKY_TOP = new THREE.Color('#7fb2d9');
-const HORIZON = new THREE.Color('#d9e6ee');
+const SKY_TOP = new THREE.Color('#2f86d6');
+const HORIZON = new THREE.Color('#bfe6f2');
 
 /** Renderer, camera, lights and an animated sea. Knows nothing about ships. */
 export class Viewer {
@@ -27,7 +27,7 @@ export class Viewer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.08;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
@@ -56,7 +56,7 @@ export class Viewer {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;
     this.scene.add(sun);
-    this.scene.add(new THREE.HemisphereLight(SKY_TOP, '#2a4b5e', 0.6));
+    this.scene.add(new THREE.HemisphereLight(SKY_TOP, '#1d6f78', 0.7));
 
     // Sea: a displaced grid, cheap enough to animate on the CPU.
     const seaGeom = new THREE.PlaneGeometry(900, 900, 140, 140);
@@ -65,11 +65,11 @@ export class Viewer {
     this.sea = new THREE.Mesh(
       seaGeom,
       new THREE.MeshStandardMaterial({
-        color: '#1e5f7a',
+        color: '#1592a6',
         roughness: 0.32,
         metalness: 0.05,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.86,
         flatShading: true,
       }),
     );

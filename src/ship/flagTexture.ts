@@ -28,6 +28,16 @@ export function makeFlagTexture(symbol: FlagSymbol, bg: string, fg: string): THR
   ctx.lineJoin = 'round';
   ctx.translate(W / 2, H / 2);
 
+  drawSymbol(ctx, symbol, bg);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Draw a symbol centred on the current origin, about 260 × 250 px. Uses fillStyle as the ink. */
+function drawSymbol(ctx: CanvasRenderingContext2D, symbol: FlagSymbol, bg: string) {
   switch (symbol) {
     case 'skull':
       drawCrossbones(ctx);
@@ -41,6 +51,88 @@ export function makeFlagTexture(symbol: FlagSymbol, bg: string, fg: string): THR
       break;
     case 'plain':
       break;
+  }
+}
+
+/**
+ * Sail cloth: vertical cloth panels with seams, a reinforced head, grime that
+ * grows with wear, a few patches, and optionally a big painted emblem.
+ * Outside a browser (tests) a 1×1 texture in the sail colour is returned.
+ */
+export function makeSailTexture(
+  sail: string,
+  wear: number,
+  emblem: FlagSymbol | null,
+  emblemColor: string,
+  seed: number,
+): THREE.Texture {
+  if (typeof document === 'undefined') {
+    const c = new THREE.Color(sail);
+    const tex = new THREE.DataTexture(new Uint8Array([c.r * 255, c.g * 255, c.b * 255, 255]), 1, 1);
+    tex.needsUpdate = true;
+    return tex;
+  }
+  const W = 512, H = 400;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  const base = new THREE.Color(sail);
+  const shade = (f: number, a = 1) => {
+    const c = base.clone().multiplyScalar(f);
+    return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
+  };
+  ctx.fillStyle = sail;
+  ctx.fillRect(0, 0, W, H);
+
+  // Cloth panels: slightly different tones with darker seams between them.
+  let rnd = seed * 9301 + 49297;
+  const rand = () => ((rnd = (rnd * 9301 + 49297) % 233280) / 233280);
+  const panels = 9;
+  for (let i = 0; i < panels; i++) {
+    ctx.fillStyle = shade(0.96 + rand() * 0.06, 1);
+    ctx.fillRect((i * W) / panels, 0, W / panels, H);
+    ctx.fillStyle = shade(0.8, 0.9);
+    ctx.fillRect((i * W) / panels - 1.5, 0, 3, H);
+  }
+  // Reinforced head and reef band.
+  ctx.fillStyle = shade(0.86, 1);
+  ctx.fillRect(0, 0, W, 16);
+  ctx.fillStyle = shade(0.88, 0.8);
+  ctx.fillRect(0, H * 0.28, W, 5);
+
+  // Grime: darker towards the foot, more with wear.
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, 'rgba(60,40,20,0)');
+  g.addColorStop(1, `rgba(60,40,20,${0.08 + 0.3 * wear})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // Patches.
+  const patches = Math.round(wear * 6);
+  for (let i = 0; i < patches; i++) {
+    const w = 30 + rand() * 50, h = 24 + rand() * 40;
+    const x = rand() * (W - w), y = 40 + rand() * (H - h - 50);
+    ctx.fillStyle = shade(0.85 + rand() * 0.2, 1);
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = shade(0.6, 0.9);
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.setLineDash([]);
+  }
+
+  if (emblem && emblem !== 'plain') {
+    ctx.save();
+    ctx.translate(W / 2, H * 0.58);
+    ctx.scale(0.95, 0.95);
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = emblemColor;
+    ctx.strokeStyle = emblemColor;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    drawSymbol(ctx, emblem, sail);
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);

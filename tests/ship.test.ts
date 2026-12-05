@@ -132,3 +132,67 @@ describe('exports', () => {
     }
   });
 });
+
+describe('placement', () => {
+  const worldVerts = (mesh: THREE.Mesh) => {
+    mesh.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.getAttribute('position');
+    return Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+  };
+
+  it.each([
+    ['serpent', {}],
+    ['scroll', {}],
+    ['skull', {}],
+    ['serpent', { beam: 14, bowRake: 8, forecastle: true, forecastleHeight: 3.5 }],
+    ['scroll', { beam: 4, bowRake: 0, sheer: 0 }],
+    ['skull', { wobble: 1, seed: 5, length: 50 }],
+  ] as const)('%s figurehead stays outside the hull (%o)', (figurehead, patch) => {
+    const ship = buildShip({ ...DEFAULT_PARAMS, ...patch, figurehead });
+    const st = ship.hull.station(1);
+    const meshes: THREE.Mesh[] = [];
+    ship.group.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && (o.name === 'figurehead' || o.name === 'figurehead-eye')) meshes.push(o as THREE.Mesh);
+    });
+    expect(meshes.length).toBeGreaterThan(0);
+    let inside = 0;
+    for (const mesh of meshes) {
+      for (const v of worldVerts(mesh)) {
+        if (v.y > st.railY || v.y < st.keelY) continue; // no hull above the rail or below the keel
+        // Behind the stem at that height = inside (or cutting into) the bow.
+        if (v.z < ship.hull.zAt(1, v.y, st) - 0.02) inside++;
+      }
+    }
+    expect(inside).toBe(0);
+    ship.dispose();
+  });
+
+  it.each([
+    ['castle', {}],
+    ['no castle', { sternCastle: false }],
+    ['wobbly', { wobble: 1, seed: 42 }],
+  ] as const)('lanterns stand on the rail, not in mid-air (%s)', (_, patch) => {
+    const ship = buildShip({ ...DEFAULT_PARAMS, ...patch, lanterns: true });
+    const posts: THREE.Mesh[] = [];
+    ship.group.traverse((o) => {
+      if (o.name === 'lantern-post') posts.push(o as THREE.Mesh);
+    });
+    expect(posts.length).toBe(2);
+    for (const post of posts) {
+      const box = new THREE.Box3().setFromObject(post);
+      const footX = (box.min.x + box.max.x) / 2;
+      const footZ = box.min.z;
+      const L = ship.hull.p.length;
+      const t = (footZ + L / 2) / L;
+      const st = ship.hull.station(Math.min(1, Math.max(0, t)));
+      const inner = ship.hull.innerHalfWidth(st.t, st);
+      const outer = ship.hull.xAt(st.t, st.deckY, st);
+      // Foot is inside the rail: between the inner and outer bulwark faces, below the rail top.
+      expect(Math.abs(footX)).toBeGreaterThan(inner - 0.05);
+      expect(Math.abs(footX)).toBeLessThan(outer + 0.05);
+      expect(box.min.y).toBeLessThan(st.railY);
+      expect(box.min.y).toBeGreaterThan(st.deckY);
+    }
+    ship.dispose();
+  });
+});

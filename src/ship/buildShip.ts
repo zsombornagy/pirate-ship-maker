@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { ShipParams } from '../params';
 import { boxAt, cylinderBetween, lerp, thickSurface } from './geometry';
 import { colorHull, HullShape, type HullRegion } from './hull';
-import { makeFlagTexture } from './flagTexture';
-import { addAnchor, addDeckClutter, addFigurehead, addOrnateStern, addWales, type PartKit } from './details';
+import { makeFlagTexture, makeSailTexture } from './flagTexture';
+import { addAnchor, addBalustrades, addDeckClutter, addFigurehead, addOrnateStern, addTaffrail, addWales, type PartKit } from './details';
 import { rngFor, signed } from './random';
 
 /**
@@ -180,6 +180,7 @@ export function buildShip(p: ShipParams): BuiltShip {
     const n = p.cannonsPerSide;
     const cs = p.cannonSize;
     const iron = mat(p.cannonColor, { metalness: 0.6, roughness: 0.4 });
+    const portMat = mat(p.gunportColor);
     const t0 = 0.22, t1 = 0.78;
     const jitter = wobbler('cannons');
     for (let i = 0; i < n; i++) {
@@ -192,7 +193,17 @@ export function buildShip(p: ShipParams): BuiltShip {
       const r = Math.max(0.17 * cs, minT * 0.6);
       for (const side of [1, -1]) {
         const ps = portSize * (1 + jitter(0.15));
-        add(boxAt(new THREE.Vector3(side * (x - 0.05), y + jitter(0.06), z), 0.3, ps, ps), dark, 'gunport', group, '#140d08');
+        const py = y + jitter(0.06);
+        // Coloured frame, dark opening, and a lid hinged open above the port.
+        add(boxAt(new THREE.Vector3(side * (x - 0.08), py, z), 0.22, ps * 1.3, ps * 1.3), portMat, 'gunport-frame', group, p.gunportColor);
+        add(boxAt(new THREE.Vector3(side * (x - 0.05), py, z), 0.3, ps, ps), dark, 'gunport', group, '#140d08');
+        const lidT = Math.max(0.1, minT);
+        // The lid hangs from a hinge at the top of the port and swings outward.
+        const lid = new THREE.BoxGeometry(lidT, ps * 1.25, ps * 1.25)
+          .translate((side * lidT) / 2, (-ps * 1.25) / 2, 0)
+          .rotateZ(side * (1.95 + jitter(0.2)))
+          .translate(side * (x + 0.02), py + ps * 0.65, z);
+        add(lid, portMat, 'gunport-lid', group, p.gunportColor);
         // Each barrel aims a little differently when the wobble is up.
         const breech = new THREE.Vector3(side * (x - 0.4), y, z);
         const aim = new THREE.Vector3(side, jitter(0.12), jitter(0.18)).normalize();
@@ -233,12 +244,15 @@ export function buildShip(p: ShipParams): BuiltShip {
 
   if (p.lanterns) {
     const lamp = mat('#ffd27a', { emissive: '#ffb347', emissiveIntensity: 1.2, roughness: 0.3 });
-    const xs = p.sternCastle ? [-1, 1] : [0];
-    const inner = hull.innerHalfWidth(0.015);
+    // Lanterns stand on the side rails near the stern (not over the open deck).
+    const lt = 0.025;
+    const lst = hull.station(lt);
+    const railMid = (hull.innerHalfWidth(lt, lst) + hull.xAt(lt, lst.deckY, lst)) / 2;
+    const railZ = hull.zAt(lt, lst.deckY, lst);
     const lean = wobbler('lanterns');
-    for (const s of xs) {
-      const base = new THREE.Vector3(s * inner * 0.7, st0.railY - 0.1, sternZ + 0.35);
-      const postTop = base.clone().add(new THREE.Vector3(lean(0.3), 1.1, -0.35 + lean(0.15)));
+    for (const s of [-1, 1]) {
+      const base = new THREE.Vector3(s * railMid, lst.railY - 0.25, railZ);
+      const postTop = base.clone().add(new THREE.Vector3(s * lean(0.3) * 0.5, 1.35, lean(0.15)));
       add(cylinderBetween(base, postTop, Math.max(0.1, minT * 0.6)), wood, 'lantern-post');
       const body = cylinderBetween(postTop, postTop.clone().add(new THREE.Vector3(0, 0.75, 0)), 0.32, 0.38, 8);
       add(body, lamp, 'lantern', group, '#ffd27a');
@@ -269,7 +283,11 @@ export function buildShip(p: ShipParams): BuiltShip {
   }
 
   // ---------------------------------------------------------------- masts, yards, sails
-  const sailMat = mat(p.sailColor, { roughness: 0.95 });
+  const sailTex = makeSailTexture(p.sailColor, p.sailWear, p.sailEmblem ? p.flagSymbol : null, p.emblemColor, p.seed);
+  disposables.push(sailTex);
+  const sailMat = new THREE.MeshStandardMaterial({ map: sailTex, roughness: 0.95 });
+  disposables.push(sailMat);
+  const plainSail = mat(p.sailColor, { roughness: 0.95 });
   const sailT = Math.max(0.05, minT);
   const mastTops: THREE.Vector3[] = [];
   const mastPoint = (mast: THREE.Object3D, y: number) => mast.localToWorld(new THREE.Vector3(0, y, 0));
@@ -294,6 +312,29 @@ export function buildShip(p: ShipParams): BuiltShip {
     const rt = Math.max(rb * 0.55, minT * 0.6);
     add(cylinderBetween(new THREE.Vector3(0, -0.8, 0), new THREE.Vector3(0, H, 0), rb, rt, 12), wood, 'mast', mast);
     mastTops.push(mastPoint(mast, H));
+    // Iron bands around the mast.
+    const bandMat = mat('#2b2b2b', { metalness: 0.5, roughness: 0.5 });
+    for (const f of [0.1, 0.18, 0.42, 0.62, 0.8]) {
+      const rr = lerp(rb, rt, f) * 1.18;
+      add(cylinderBetween(new THREE.Vector3(0, f * H - 0.13, 0), new THREE.Vector3(0, f * H + 0.13, 0), rr, rr, 12), bandMat, 'mast-band', mast, '#2b2b2b');
+    }
+    // Long pennants on the smaller masts.
+    if (p.flag && !m.main) {
+      const len = 3.2 * p.flagSize;
+      const pen = thickSurface(
+        (u, v) =>
+          new THREE.Vector3(
+            0.12 * len * u * Math.sin(Math.PI * 2 * u * 1.3 + 1),
+            H - 0.25 - (0.7 * p.flagSize) * (1 - v) * (1 - 0.85 * u),
+            -rt * 0.4 - u * len,
+          ),
+        new THREE.Vector3(1, 0, 0),
+        Math.max(0.05, minT),
+        16,
+        2,
+      );
+      add(pen, mat(p.flagColor), 'pennant', mast, p.flagColor);
+    }
 
     if (p.sailTiers > 0) {
       const y0 = 0.24 * H;
@@ -325,12 +366,20 @@ export function buildShip(p: ShipParams): BuiltShip {
         );
         const belly = p.sailBillow * 0.2 * foot;
         const ripple = p.wobble * 0.035 * foot;
+        // Sail wear: ragged notches torn out of the foot.
+        const tearRng = rngFor(p.seed, `tears-${mi}-${k}`);
+        const tears = Array.from({ length: Math.round(p.sailWear * 6) }, () => ({
+          c: 0.08 + tearRng() * 0.84,
+          w: 0.03 + tearRng() * 0.05,
+          d: (0.15 + tearRng() * 0.35) * p.sailWear * (top - bottom),
+        }));
+        const torn = (u: number) => tears.reduce((acc, t) => acc + t.d * Math.max(0, 1 - Math.abs(u - t.c) / t.w), 0);
         const sail = thickSurface(
           (u, v) => {
             const width = lerp(foot, head, v);
             const x = (u - 0.5) * width;
             const hem = p.wobble * 0.25 * Math.sin(u * Math.PI * 3 + hemPhase) * (1 - v);
-            const y = lerp(bottom + x * footSlope + hem, top + x * headSlope, v);
+            const y = lerp(bottom + x * footSlope + hem + torn(u), top + x * headSlope, v);
             const z =
               yardZ +
               belly * Math.sin(Math.PI * u) ** 0.8 * (1 - v * v) * (0.55 + 0.45 * (1 - v)) +
@@ -339,7 +388,7 @@ export function buildShip(p: ShipParams): BuiltShip {
           },
           new THREE.Vector3(0, 0, 1),
           sailT,
-          16,
+          p.sailWear > 0 ? 40 : 16,
           10,
         );
         add(sail, sailMat, 'sail', mast, p.sailColor);
@@ -384,7 +433,7 @@ export function buildShip(p: ShipParams): BuiltShip {
       10,
       10,
     );
-    add(jib, sailMat, 'jib', group, p.sailColor);
+    add(jib, plainSail, 'jib', group, p.sailColor);
   }
 
   // ---------------------------------------------------------------- flag
@@ -428,6 +477,8 @@ export function buildShip(p: ShipParams): BuiltShip {
   }
 
   // ---------------------------------------------------------------- details & character
+  addTaffrail(kit);
+  addBalustrades(kit);
   addFigurehead(kit);
   if (p.ornateStern) addOrnateStern(kit);
   if (p.bowsprit) keepClear.push({ t: 0.95, radius: 2 });
@@ -455,10 +506,17 @@ export function buildShip(p: ShipParams): BuiltShip {
     masts.forEach((m, i) => {
       const anchor = mastPoint(m.obj, m.H * 0.86);
       for (const side of [1, -1]) {
-        for (const dz of [0.5, 1.6, 2.7]) {
+        const feet = [0.3, 1.1, 1.9, 2.7].map((dz) => {
           const t = Math.max(0.01, m.t - dz / p.length);
           const st = hull.station(t);
-          line(anchor, new THREE.Vector3(side * hull.xAt(t, st.deckY, st), st.railY, st.z));
+          return new THREE.Vector3(side * hull.xAt(t, st.deckY, st), st.railY, st.z);
+        });
+        for (const foot of feet) line(anchor, foot);
+        // Ratlines: the rope ladder rungs between neighbouring shrouds.
+        const at = (foot: THREE.Vector3, y: number) => foot.clone().lerp(anchor, (y - foot.y) / (anchor.y - foot.y));
+        const yStart = Math.max(...feet.map((f) => f.y)) + 0.5;
+        for (let y = yStart; y < anchor.y - 1.2; y += 0.6) {
+          for (let i = 0; i + 1 < feet.length; i++) line(at(feet[i], y), at(feet[i + 1], y));
         }
       }
       // Stay to the next mast forward (or the bowsprit).

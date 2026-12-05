@@ -48,6 +48,9 @@ export interface ShipParams {
   sailWidth: number;
   sailBillow: number;
   sailColor: string;
+  sailWear: number;
+  sailEmblem: boolean;
+  emblemColor: string;
   mastColor: string;
   crowsNest: boolean;
   jib: boolean;
@@ -58,6 +61,7 @@ export interface ShipParams {
   cannonsPerSide: number;
   cannonSize: number;
   cannonColor: string;
+  gunportColor: string;
 
   // Flag & details
   flag: boolean;
@@ -140,10 +144,10 @@ export const DEFAULT_PARAMS: ShipParams = {
   sternRake: 1.5,
   tumblehome: 0.12,
   bulwarkHeight: 0.9,
-  hullColor: '#5a3a22',
-  stripeColor: '#d9a441',
-  bottomColor: '#7a2e1f',
-  deckColor: '#a8794a',
+  hullColor: '#a86b38',
+  stripeColor: '#5e3a1f',
+  bottomColor: '#2e2622',
+  deckColor: '#c79a62',
 
   sternCastle: true,
   sternCastleLength: 0.24,
@@ -152,8 +156,8 @@ export const DEFAULT_PARAMS: ShipParams = {
   forecastle: true,
   forecastleLength: 0.16,
   forecastleHeight: 1.4,
-  castleColor: '#45291a',
-  trimColor: '#d4af37',
+  castleColor: '#8c5530',
+  trimColor: '#d9b25c',
 
   mastCount: 3,
   mastHeight: 26,
@@ -161,8 +165,11 @@ export const DEFAULT_PARAMS: ShipParams = {
   sailTiers: 3,
   sailWidth: 1.6,
   sailBillow: 0.5,
-  sailColor: '#efe6cf',
-  mastColor: '#3b2616',
+  sailColor: '#ece0c6',
+  sailWear: 0.35,
+  sailEmblem: true,
+  emblemColor: '#8e2a1e',
+  mastColor: '#6b4423',
   crowsNest: true,
   jib: true,
   bowsprit: true,
@@ -170,7 +177,8 @@ export const DEFAULT_PARAMS: ShipParams = {
 
   cannonsPerSide: 6,
   cannonSize: 1,
-  cannonColor: '#232323',
+  cannonColor: '#2a2a2a',
+  gunportColor: '#9b2d20',
 
   flag: true,
   flagSymbol: 'skull',
@@ -249,7 +257,10 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       { key: 'sailTiers', label: 'Sails per mast', type: 'range', min: 0, max: 3, step: 1, visibleIf: hasMasts },
       { key: 'sailWidth', label: 'Sail width', type: 'range', min: 0.7, max: 2.4, step: 0.05, unit: '× beam', visibleIf: hasMasts },
       { key: 'sailBillow', label: 'Sail billow', type: 'range', min: 0, max: 1, step: 0.01, visibleIf: hasMasts },
+      { key: 'sailWear', label: 'Sail wear', type: 'range', min: 0, max: 1, step: 0.01, hint: 'Ragged, torn hems and weathered cloth.', visibleIf: hasMasts },
       { key: 'sailColor', label: 'Sails', type: 'color', visibleIf: hasMasts },
+      { key: 'sailEmblem', label: 'Sail emblem (flag symbol)', type: 'toggle', visibleIf: hasMasts },
+      { key: 'emblemColor', label: 'Emblem', type: 'color', visibleIf: (p) => hasMasts(p) && p.sailEmblem },
       { key: 'mastColor', label: 'Masts & spars', type: 'color' },
       { key: 'crowsNest', label: "Crow's nest", type: 'toggle', visibleIf: hasMasts },
       { key: 'bowsprit', label: 'Bowsprit', type: 'toggle' },
@@ -264,6 +275,7 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       { key: 'cannonsPerSide', label: 'Cannons per side', type: 'range', min: 0, max: 14, step: 1 },
       { key: 'cannonSize', label: 'Cannon size', type: 'range', min: 0.5, max: 1.8, step: 0.05, visibleIf: (p) => p.cannonsPerSide > 0 },
       { key: 'cannonColor', label: 'Cannons', type: 'color', visibleIf: (p) => p.cannonsPerSide > 0 },
+      { key: 'gunportColor', label: 'Gunport lids', type: 'color', visibleIf: (p) => p.cannonsPerSide > 0 },
     ],
   },
   {

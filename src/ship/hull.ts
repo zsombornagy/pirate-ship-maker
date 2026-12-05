@@ -34,6 +34,11 @@ const STATIONS = 160;
 const DECK_PLANKS = 10;
 /** Plank length in model units (metres). */
 const PLANK_LENGTH = 4.2;
+/** Height of the dark seam between strakes, and how dark it is. */
+const SEAM = 0.05;
+const SEAM_SHADE = 0.55;
+/** Butt joints are one station wide (~L/160), so they're drawn lighter than strake seams. */
+const BUTT_SHADE = 0.74;
 
 /** Segments per side-interval. Change with care: ring size must stay constant. */
 const SIDE_INTERVALS: { region: HullRegion; n: number }[] = [
@@ -183,22 +188,29 @@ export class HullShape {
   }
 
   /**
-   * Starboard half of a station ring, keel → rail → inner deck edge,
-   * plus the region of the segment that starts at each point.
+   * Starboard half of a station ring, keel → rail → inner deck edge.
+   * For each segment (point i → i+1) it also returns the region and whether
+   * the segment is a thin seam between two planks.
    */
-  private halfRing(st: Station): { pts: THREE.Vector3[]; regions: HullRegion[] } {
+  private halfRing(st: Station): { pts: THREE.Vector3[]; regions: HullRegion[]; seams: boolean[] } {
     const p = this.p;
     const yW = Math.min(Math.max(0, st.keelY), st.sheerY);
     const stripeHi = Math.max(yW, st.sheerY - this.stripe.offset);
     const stripeLo = Math.max(yW, Math.min(stripeHi, stripeHi - this.stripe.width));
     const bounds = [st.keelY, yW, stripeLo, stripeHi, st.sheerY, st.deckY];
 
+    // Every strake starts with a thin dark seam, so the planking reads as planks.
     const ys: number[] = [];
     const regions: HullRegion[] = [];
+    const seams: boolean[] = [];
     SIDE_INTERVALS.forEach((iv, k) => {
       for (let i = 0; i < iv.n; i++) {
-        ys.push(lerp(bounds[k], bounds[k + 1], i / iv.n));
-        regions.push(iv.region);
+        const y0 = lerp(bounds[k], bounds[k + 1], i / iv.n);
+        const y1 = lerp(bounds[k], bounds[k + 1], (i + 1) / iv.n);
+        const gap = Math.min(SEAM, (y1 - y0) * 0.3);
+        ys.push(y0, y0 + gap);
+        regions.push(iv.region, iv.region);
+        seams.push(true, false);
       }
     });
     ys.push(st.deckY);
@@ -221,62 +233,84 @@ export class HullShape {
     pts.push(new THREE.Vector3(inner, railY, top.z));
     pts.push(new THREE.Vector3(inner, deckY, top.z));
     regions.push('hull', 'trim', 'inner');
-    return { pts, regions };
+    seams.push(false, false, false);
+    return { pts, regions, seams };
   }
 
   /**
    * Indexed, watertight hull geometry plus, for every triangle, a region label
-   * and a shade factor (per-plank colour variation).
+   * and a shade factor (plank colour variation and dark seams).
    */
   buildSolid(): { geometry: THREE.BufferGeometry; regions: HullRegion[]; shades: number[] } {
     const rings: THREE.Vector3[][] = [];
     let segRegion: HullRegion[] = [];
+    let segSeam: boolean[] = [];
+    let segStrake: number[] = [];
     for (let j = 0; j <= STATIONS; j++) {
       const st = this.station(j / STATIONS);
-      const { pts, regions } = this.halfRing(st);
-      // Ring: starboard chain (keel → inner deck edge), deck strips across,
+      const { pts, regions, seams } = this.halfRing(st);
+      // Ring: starboard chain (keel → inner deck edge), deck planks across,
       // then the mirrored port chain back down to the keel.
       const innerDeck = pts[pts.length - 1];
+      const gx = Math.min(SEAM, (2 * innerDeck.x) / DECK_PLANKS / 3);
       const deck: THREE.Vector3[] = [];
-      for (let i = 1; i < DECK_PLANKS; i++) {
-        deck.push(new THREE.Vector3(lerp(innerDeck.x, -innerDeck.x, i / DECK_PLANKS), innerDeck.y, innerDeck.z));
+      const deckSeams: boolean[] = [];
+      for (let i = 0; i < DECK_PLANKS; i++) {
+        const x = lerp(innerDeck.x, -innerDeck.x, i / DECK_PLANKS);
+        if (i > 0) deck.push(new THREE.Vector3(x, innerDeck.y, innerDeck.z));
+        deck.push(new THREE.Vector3(x - gx, innerDeck.y, innerDeck.z));
+        deckSeams.push(true, false);
       }
       const port = pts
         .slice(1)
         .reverse()
         .map((v) => new THREE.Vector3(-v.x, v.y, v.z));
       rings.push([...pts, ...deck, ...port]);
-      if (j === 0) segRegion = [...regions, ...new Array<HullRegion>(DECK_PLANKS).fill('deck'), ...[...regions].reverse()];
+      if (j === 0) {
+        const m = regions.length;
+        segRegion = [...regions, ...new Array<HullRegion>(deckSeams.length).fill('deck'), ...[...regions].reverse()];
+        segSeam = [...seams, ...deckSeams, ...[...seams].reverse()];
+        // Port strakes share ids with their starboard twins so the ship stays symmetric.
+        segStrake = [
+          ...regions.map((_, i) => i),
+          ...deckSeams.map((_, i) => 1000 + Math.floor(i / 2)),
+          ...regions.map((_, i) => m - 1 - i),
+        ];
+      }
     }
 
     const n = rings[0].length; // ring size
-    if (segRegion.length !== n) throw new Error('hull ring/region mismatch');
+    if (segRegion.length !== n || segSeam.length !== n) throw new Error('hull ring/region mismatch');
 
     const positions = new Float32Array(rings.length * n * 3);
     rings.forEach((ring, j) => ring.forEach((v, k) => positions.set([v.x, v.y, v.z], (j * n + k) * 3)));
 
-    // Plank shading: every ring segment is a strake; planks end at staggered butt joints.
-    const amplitude: Record<HullRegion, number> = { hull: 0.13, castle: 0.12, deck: 0.1, inner: 0.07, bottom: 0.05, stripe: 0.04, trim: 0 };
-    const plankShade = (region: HullRegion, k: number, z: number) => {
+    // Plank shading: each strake varies a little; planks end at staggered butt joints.
+    const amplitude: Record<HullRegion, number> = { hull: 0.12, castle: 0.11, deck: 0.1, inner: 0.07, bottom: 0.05, stripe: 0.05, trim: 0 };
+    const plankOf = (strake: number, z: number) =>
+      Math.floor((z + this.halfLength + hash01(strake, 17) * PLANK_LENGTH) / PLANK_LENGTH);
+    const plankShade = (k: number, z0: number, z1: number) => {
+      const region = segRegion[k];
       const a = amplitude[region];
       if (a === 0) return 1;
-      // Mirror port strakes onto starboard ones so the ship stays symmetric.
-      const strake = Math.min(k, n - 1 - k);
-      const offset = hash01(strake, 17) * PLANK_LENGTH;
-      const plank = Math.floor((z + this.halfLength + offset) / PLANK_LENGTH);
-      return 1 + a * (hash01(strake, plank) * 2 - 1) - (strake % 2 ? a * 0.3 : 0);
+      if (segSeam[k]) return SEAM_SHADE;
+      const strake = segStrake[k];
+      const plank = plankOf(strake, z0);
+      if (plank !== plankOf(strake, z1)) return BUTT_SHADE; // butt joint
+      return 1 + a * (hash01(strake, plank) * 2 - 1);
     };
 
     const indices: number[] = [];
     const triRegions: HullRegion[] = [];
     const shades: number[] = [];
     for (let j = 0; j < STATIONS; j++) {
-      const z = -this.halfLength + ((j + 0.5) / STATIONS) * this.p.length;
+      const z0 = -this.halfLength + (j / STATIONS) * this.p.length;
+      const z1 = -this.halfLength + ((j + 1) / STATIONS) * this.p.length;
       for (let k = 0; k < n; k++) {
         const k2 = (k + 1) % n;
         const a = j * n + k, b = j * n + k2, c = (j + 1) * n + k2, d = (j + 1) * n + k;
         indices.push(a, b, c, a, c, d);
-        const shade = plankShade(segRegion[k], k, z);
+        const shade = plankShade(k, z0, z1);
         triRegions.push(segRegion[k], segRegion[k]);
         shades.push(shade, shade);
       }

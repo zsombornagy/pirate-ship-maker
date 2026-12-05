@@ -71,24 +71,63 @@ export function addWales(k: PartKit) {
 
 // ------------------------------------------------------------------ figurehead
 
-export function addFigurehead(k: PartKit) {
-  const { p, hull, minT } = k;
+export function addFigurehead(kit: PartKit) {
+  const { p, hull, minT } = kit;
   if (p.figurehead === 'none') return;
   const st = hull.station(1);
-  const y0 = Math.max(0.5, st.sheerY - 1.1);
-  const base = new THREE.Vector3(0, y0, hull.zAt(1, y0, st) - 0.25);
-  const f = new THREE.Vector3(0, 0.35, 1).normalize(); // forward, slightly up
-  const u = new THREE.Vector3(0, 1, -0.35).normalize(); // "up" for the figurehead
-  const s = THREE.MathUtils.clamp(p.beam * 0.15, 0.7, 2);
-  const gold = k.mat(p.figureheadColor, { metalness: 0.5, roughness: 0.4 });
-  const dark = k.mat('#140d08');
+  const y0 = Math.max(0.6, st.sheerY - 0.9);
+  const stemZ = (y: number) => hull.zAt(1, THREE.MathUtils.clamp(y, st.keelY, st.railY), st);
+  // Build the figurehead upright in a fixed frame: forward and a little up.
+  const f = new THREE.Vector3(0, 0.3, 1).normalize();
+  const u = new THREE.Vector3(0, 1, -0.3).normalize();
+  const s = THREE.MathUtils.clamp(p.beam * 0.17, 0.9, 2.2);
+  const base = new THREE.Vector3(0, y0, stemZ(y0));
   const at = (fa: number, ua: number, x = 0) =>
     base.clone().addScaledVector(f, fa * s).addScaledVector(u, ua * s).add(new THREE.Vector3(x * s, 0, 0));
   const r = (v: number) => Math.max(v * s, minT / 2);
 
+  // Parts are collected first, then the whole figurehead is pushed forward
+  // until no vertex is behind the (raked) stem, so it never cuts into the planking.
+  const parts: { g: THREE.BufferGeometry; m: THREE.Material; name: string; color: string }[] = [];
+  const k: PartKit = {
+    ...kit,
+    add: (g, m, name, _parent, color) => {
+      parts.push({ g, m, name, color: color ?? p.figureheadColor });
+      return new THREE.Mesh();
+    },
+  };
+  const gold = k.mat(p.figureheadColor, { metalness: 0.5, roughness: 0.4 });
+  const dark = k.mat('#140d08');
+
+  const finish = () => {
+    let push = 0;
+    for (const { g } of parts) {
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (y > st.railY + 0.3 || y < st.keelY) continue;
+        push = Math.max(push, stemZ(y) + 0.12 - pos.getZ(i));
+      }
+    }
+    for (const part of parts) kit.add(part.g.translate(0, 0, push), part.m, part.name, undefined, part.color);
+    // The "head knee": a timber growing out of the stem that carries the figurehead.
+    const reach = push + 0.3 * s;
+    const knee = thickSurface(
+      (a, b) => {
+        const y = lerp(y0 - 1.1 * s, y0 + 0.2 * s, b);
+        return new THREE.Vector3(0, y, stemZ(y) - 0.3 + a * (reach + 0.3) * (0.3 + 0.7 * b));
+      },
+      new THREE.Vector3(1, 0, 0),
+      Math.max(minT, Math.min(0.45 * s, hull.xAt(1, y0, st) * 1.6, 0.6)),
+      4,
+      8,
+    );
+    kit.add(knee, kit.mat(p.hullColor), 'figurehead-mount', undefined, p.hullColor);
+  };
+
   if (p.figurehead === 'serpent') {
     // An S-curve that rears up in front of the bow.
-    const neck = sampleCurve((t) => at(-0.3 + 1.9 * t, 1.5 * t + 0.3 * Math.sin(2 * Math.PI * t)), 24);
+    const neck = sampleCurve((t) => at(1.7 * t, 1.25 * t + 0.25 * Math.sin(2 * Math.PI * t)), 24);
     k.add(tube(neck, neck.map((_, i) => r(0.42 - 0.17 * (i / 24))), 12), gold, 'figurehead', undefined, p.figureheadColor);
     const end = neck[neck.length - 1];
     // The head looks forward (and a little down at the waves), not along the neck.
@@ -109,8 +148,8 @@ export function addFigurehead(k: PartKit) {
     }
   } else if (p.figurehead === 'scroll') {
     // A fiddlehead: rises from the stem, then curls forward and down over itself.
-    const r0 = 0.75;
-    const lead = 0.6;
+    const r0 = 0.9;
+    const lead = 0.5;
     const curl = sampleCurve((t) => {
       if (t < 0.2) return at(0, -lead + (lead * t) / 0.2);
       const phi = ((t - 0.2) / 0.8) * 2.4 * Math.PI;
@@ -120,11 +159,11 @@ export function addFigurehead(k: PartKit) {
     k.add(tube(curl, curl.map((_, i) => r(0.32 - 0.2 * (i / 48))), 12), gold, 'figurehead', undefined, p.figureheadColor);
     // Two little leaves along the stem.
     for (const sx of [-1, 1]) {
-      const leaf = sampleCurve((t) => at(-0.2 + 0.7 * t, -0.25 - 0.35 * t, sx * (0.18 + 0.25 * Math.sin(Math.PI * t))), 12);
+      const leaf = sampleCurve((t) => at(0.1 + 0.7 * t, -0.25 - 0.35 * t, sx * (0.18 + 0.25 * Math.sin(Math.PI * t))), 12);
       k.add(tube(leaf, leaf.map((_, i) => r(0.14 - 0.08 * (i / 12))), 8), gold, 'figurehead', undefined, p.figureheadColor);
     }
   } else if (p.figurehead === 'skull') {
-    const c = at(0.55, 0.35);
+    const c = at(0.7, 0.35);
     k.add(new THREE.SphereGeometry(0.55 * s, 18, 14).translate(c.x, c.y, c.z), gold, 'figurehead', undefined, p.figureheadColor);
     const jaw = c.clone().addScaledVector(u, -0.48 * s).addScaledVector(f, 0.12 * s);
     k.add(place(new THREE.BoxGeometry(0.62 * s, 0.3 * s, 0.5 * s), jaw, f, u), gold, 'figurehead', undefined, p.figureheadColor);
@@ -144,6 +183,72 @@ export function addFigurehead(k: PartKit) {
           const knob = end.clone().addScaledVector(u, o * 0.12 * s);
           k.add(new THREE.SphereGeometry(r(0.15), 10, 8).translate(knob.x, knob.y, knob.z), gold, 'figurehead', undefined, p.figureheadColor);
         }
+      }
+    }
+  }
+  finish();
+}
+
+// ------------------------------------------------------------------ taffrail & railings
+
+/**
+ * The bulwark across the stern. Without it the side rails just stop and
+ * anything on the stern (lanterns, crest) would float over the open deck.
+ */
+export function addTaffrail(k: PartKit) {
+  const { p, hull, minT } = k;
+  const st = hull.station(0);
+  const t = Math.max(hull.bulwarkThickness, minT);
+  const half = hull.innerHalfWidth(0, st) + hull.bulwarkThickness * 0.5;
+  const color = st.deckY - st.sheerY > 0.3 ? p.castleColor : p.hullColor;
+  const wall = thickSurface(
+    (u, v) => {
+      const y = lerp(st.deckY - 0.1, st.railY, v);
+      return new THREE.Vector3(lerp(-half, half, u), y, hull.zAt(0, y, st) + t * 0.5);
+    },
+    new THREE.Vector3(0, 0, 1),
+    t,
+    4,
+    2,
+  );
+  k.add(wall, k.mat(color), 'taffrail', undefined, color);
+  const cap = thickSurface(
+    (u, v) => new THREE.Vector3(lerp(-half - 0.05, half + 0.05, u), st.railY, hull.zAt(0, st.railY, st) + lerp(-0.05, t + 0.05, v)),
+    new THREE.Vector3(0, 1, 0),
+    0.12,
+    4,
+    1,
+  );
+  k.add(cap, k.mat(p.trimColor, { metalness: 0.45, roughness: 0.45 }), 'taffrail', undefined, p.trimColor);
+}
+
+/** Balustrades (turned posts under a rail) along the edges where the castles drop to the main deck. */
+export function addBalustrades(k: PartKit) {
+  const { p, hull, minT } = k;
+  const edges: number[] = [];
+  if (p.sternCastle) edges.push(p.sternCastleLength - 0.022);
+  if (p.forecastle) edges.push(1 - p.forecastleLength + 0.022);
+  const wood = k.mat(p.mastColor);
+  const trim = k.mat(p.trimColor, { metalness: 0.45, roughness: 0.45 });
+  const r = (v: number) => Math.max(v, minT / 2);
+  for (const t of edges) {
+    const st = hull.station(t);
+    if (st.deckY - st.sheerY < 0.4) continue;
+    const inner = hull.innerHalfWidth(t, st);
+    const h = Math.min(1.1, p.bulwarkHeight * 0.95 + 0.2);
+    const gap = Math.min(0.9, inner * 0.3); // opening for the ladder
+    for (const side of [-1, 1]) {
+      const x0 = side * (inner + 0.05), x1 = side * gap;
+      const top = (x: number) => new THREE.Vector3(x, st.deckY + h, st.z);
+      k.add(cylinderBetween(top(x0), top(x1), r(0.09), r(0.09), 8), trim, 'balustrade', undefined, p.trimColor);
+      const n = Math.max(2, Math.round(Math.abs(x1 - x0) / 0.42));
+      for (let i = 0; i <= n; i++) {
+        const x = lerp(x0, x1, i / n);
+        const bottom = new THREE.Vector3(x, st.deckY - 0.05, st.z);
+        const mid = new THREE.Vector3(x, st.deckY + h * 0.45, st.z);
+        // A simple turned baluster: slim, a bulge, slim again.
+        k.add(cylinderBetween(bottom, mid, r(0.06), r(0.1), 8), wood, 'balustrade', undefined, p.mastColor);
+        k.add(cylinderBetween(mid, top(x), r(0.1), r(0.05), 8), wood, 'balustrade', undefined, p.mastColor);
       }
     }
   }
@@ -182,7 +287,8 @@ export function addOrnateStern(k: PartKit) {
 
   // Crest: a pair of C-scrolls and a finial on top of the stern rail.
   const s = THREE.MathUtils.clamp(p.beam * 0.08, 0.5, 1.2);
-  const zc = hull.sternZ() + 0.15;
+  // Sits on the taffrail cap.
+  const zc = hull.zAt(0, st.railY, st) + Math.max(hull.bulwarkThickness, minT) * 0.5;
   for (const sx of [-1, 1]) {
     const r0 = 0.55 * s;
     const c = new THREE.Vector3(sx * r0, st.railY + r0 * 0.85, zc);
