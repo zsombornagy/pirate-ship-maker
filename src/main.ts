@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import './style.css';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { DEFAULT_PARAMS, sanitizeParams, type ParamKey, type ShipParams } from './params';
@@ -6,7 +7,8 @@ import { buildShip, type BuiltShip } from './ship/buildShip';
 import { Viewer } from './scene/viewer';
 import { Panel } from './ui/panel';
 import { History, encodeShip, readShipFromHash } from './state';
-import { collectPrintModel } from './export/collect';
+import { collectPrintModel, printScale } from './export/collect';
+import { layoutKit } from './export/kit';
 import { toBinarySTL } from './export/stl';
 import { to3MF } from './export/threemf';
 
@@ -39,18 +41,26 @@ try {
   throw err;
 }
 let ship: BuiltShip | null = null;
+/** Print plate (kit mode only): the hull plus the masts laid flat beside it. */
+let kitPlate: THREE.Group | null = null;
+/** What the viewer shows: the assembled ship, or the kit plate. */
+let shown: THREE.Object3D | null = null;
 let rebuildQueued = false;
 
 function rebuild() {
   rebuildQueued = false;
   const next = buildShip(params);
-  if (ship) {
-    viewer.float.remove(ship.group);
-    ship.dispose();
-  }
+  if (shown) viewer.float.remove(shown);
+  ship?.dispose();
   ship = next;
-  viewer.float.add(ship.group);
-  viewer.showSea = params.showWater;
+  kitPlate = params.printKit && params.mastCount > 0 ? layoutKit(ship) : null;
+  const showPlate = params.showKitLayout && kitPlate !== null;
+  const wasPlate = shown !== null && shown.name === 'kit-plate';
+  shown = showPlate ? kitPlate! : ship.group;
+  viewer.float.add(shown);
+  // Switching between the assembled ship and the plate changes the size a lot: reframe.
+  if (showPlate !== wasPlate) requestAnimationFrame(() => shown && viewer.frame(shown));
+  viewer.showSea = params.showWater && !showPlate;
   viewer.animateSea = params.animateSea;
   scheduleStats();
 }
@@ -100,7 +110,7 @@ for (const preset of PRESETS) {
   btn.textContent = preset.name;
   btn.addEventListener('click', () => {
     setParams(presetParams(preset, params));
-    requestAnimationFrame(() => ship && viewer.frame(ship.group));
+    requestAnimationFrame(() => shown && viewer.frame(shown));
   });
   presetBar.appendChild(btn);
 }
@@ -138,7 +148,7 @@ $('#randomize').addEventListener('click', () => setParams(randomParams(params)))
 $('#reset').addEventListener('click', () => {
   setParams(presetParams({ id: 'default', name: 'Default', params: DEFAULT_PARAMS }, params));
 });
-$('#frame').addEventListener('click', () => ship && viewer.resetView(ship.group));
+$('#frame').addEventListener('click', () => shown && viewer.resetView(shown));
 
 $('#share').addEventListener('click', async () => {
   const url = `${location.origin}${location.pathname}#ship=${encodeShip(params)}`;
@@ -158,6 +168,8 @@ $('#screenshot').addEventListener('click', async () => {
 // ------------------------------------------------------------------ export
 function printModel() {
   if (!ship) throw new Error('No ship yet');
+  // A kit plate prints at exactly the scale the assembled ship would have.
+  if (kitPlate) return collectPrintModel(kitPlate, params.printLength, printScale(ship.group, params.printLength));
   return collectPrintModel(ship.group, params.printLength);
 }
 
@@ -248,5 +260,5 @@ Object.assign(window, { pirateShipMaker: { viewer, getParams: () => params, setP
 // ------------------------------------------------------------------ go
 panel.setParams(params);
 rebuild();
-viewer.frame(ship!.group);
+viewer.frame(shown!);
 updateButtons();

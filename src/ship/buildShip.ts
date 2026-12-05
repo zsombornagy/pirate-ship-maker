@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ShipParams } from '../params';
-import { boxAt, cylinderBetween, lerp, thickSurface } from './geometry';
-import { colorHull, HullShape, type HullRegion } from './hull';
+import { boxAt, cylinderBetween, lerp, thickSurface, prism, offsetConvex } from './geometry';
+import { colorHull, HullShape, type HullRegion, type Socket } from './hull';
 import { makeFlagTexture, makeSailTexture } from './flagTexture';
 import { addAnchor, addBalustrades, addDeckClutter, addFigurehead, addOrnateStern, addTaffrail, addWales, type PartKit } from './details';
 import { rngFor, signed } from './random';
@@ -47,6 +47,20 @@ function mastLayout(count: number): { t: number; scale: number; main: boolean }[
     default:
       return [];
   }
+}
+
+/**
+ * Cross-section of a mast peg in the mast's local (x, z) plane: a rectangle
+ * with a point towards the bow, so it only fits the socket one way round.
+ */
+function pegOutline(w: number, l: number): THREE.Vector2[] {
+  return [
+    new THREE.Vector2(-w / 2, -l / 2),
+    new THREE.Vector2(w / 2, -l / 2),
+    new THREE.Vector2(w / 2, l / 2 - 0.35 * w),
+    new THREE.Vector2(0, l / 2),
+    new THREE.Vector2(-w / 2, l / 2 - 0.35 * w),
+  ];
 }
 
 export function buildShip(p: ShipParams): BuiltShip {
@@ -291,6 +305,7 @@ export function buildShip(p: ShipParams): BuiltShip {
   const sailT = Math.max(0.05, minT);
   const mastTops: THREE.Vector3[] = [];
   const mastPoint = (mast: THREE.Object3D, y: number) => mast.localToWorld(new THREE.Vector3(0, y, 0));
+  const sockets: Socket[] = [];
   const masts: { obj: THREE.Group; H: number; t: number }[] = [];
 
   for (const [mi, m] of layout.entries()) {
@@ -310,7 +325,46 @@ export function buildShip(p: ShipParams): BuiltShip {
 
     const rb = Math.max(H * 0.017, minT * 0.9);
     const rt = Math.max(rb * 0.55, minT * 0.6);
-    add(cylinderBetween(new THREE.Vector3(0, -0.8, 0), new THREE.Vector3(0, H, 0), rb, rt, 12), wood, 'mast', mast);
+    // Assembled, the mast runs down into the hull. As a kit piece it stops at the
+    // deck and grows a peg; if the deck rises under it (a castle step), the foot
+    // sits on the highest point so the mast can be pushed all the way in.
+    let footY = -0.8;
+    let kitPeg: { outline: THREE.Vector2[]; depth: number } | null = null;
+    if (p.printKit) {
+      const mm = 1 / mmPerUnit;
+      // 3–8 mm wide, but never more than half the deck width there (tiny prints have narrow decks).
+      const w = Math.min(THREE.MathUtils.clamp(1.5 * rb, 3 * mm, 8 * mm), hull.innerHalfWidth(m.t, st));
+      const outline = pegOutline(w, w * 1.25);
+      const floorY = p.waterlineModel ? 0 : st.keelY;
+      const depth = THREE.MathUtils.clamp(0.6 * (st.deckY - floorY), 2 * mm, 8 * mm);
+      const footprint = [
+        ...offsetConvex(outline, p.pegClearance * mm),
+        ...Array.from({ length: 12 }, (_, i) => new THREE.Vector2(rb * Math.cos((i * Math.PI) / 6), rb * Math.sin((i * Math.PI) / 6))),
+      ];
+      const axisY = new THREE.Vector3(0, 1, 0).applyQuaternion(mast.quaternion).y;
+      footY = Math.max(
+        0,
+        ...footprint.map((v) => {
+          const q = mast.localToWorld(new THREE.Vector3(v.x, 0, v.y));
+          const t = THREE.MathUtils.clamp((q.z + p.length / 2) / p.length, 0, 1);
+          return (hull.station(t).deckY - q.y) / axisY;
+        }),
+      );
+      kitPeg = { outline, depth };
+    }
+    add(cylinderBetween(new THREE.Vector3(0, footY, 0), new THREE.Vector3(0, H, 0), rb, rt, 12), wood, 'mast', mast);
+    if (kitPeg) {
+      const mm = 1 / mmPerUnit;
+      const { outline, depth } = kitPeg;
+      // Tapered so it finds its way in; overlaps the mast foot slightly so they print as one.
+      const ring = (pts: THREE.Vector2[], y: number, f: number) => pts.map((v) => new THREE.Vector3(v.x * f, y, v.y * f));
+      add(prism(ring(outline, -depth, 0.85), ring(outline, footY + 0.3 * mm, 1)), wood, 'kit-peg', mast, p.mastColor);
+      mast.updateMatrix();
+      sockets.push({ frame: mast.matrix.clone(), outline: offsetConvex(outline, p.pegClearance * mm), depth: depth + 0.5 * mm });
+      mast.userData.kitPiece = `mast-${mi + 1}`;
+      // Lay it on its front: sails face down, flags and pennants point up.
+      mast.userData.kitRotation = [Math.PI / 2, 0, 0];
+    }
     mastTops.push(mastPoint(mast, H));
     // Iron bands around the mast.
     const bandMat = mat('#2b2b2b', { metalness: 0.5, roughness: 0.5 });
@@ -433,7 +487,12 @@ export function buildShip(p: ShipParams): BuiltShip {
       10,
       10,
     );
-    add(jib, plainSail, 'jib', group, p.sailColor);
+    const jibMesh = add(jib, plainSail, 'jib', group, p.sailColor);
+    if (p.printKit) {
+      // The jib spans the bowsprit and the foremast, so it prints flat on its own and is glued on.
+      jibMesh.userData.kitPiece = 'jib';
+      jibMesh.userData.kitRotation = [0, 0, -Math.PI / 2];
+    }
   }
 
   // ---------------------------------------------------------------- flag
@@ -484,6 +543,15 @@ export function buildShip(p: ShipParams): BuiltShip {
   if (p.bowsprit) keepClear.push({ t: 0.95, radius: 2 });
   addDeckClutter(kit, keepClear);
   if (p.anchor) addAnchor(kit);
+
+  // ---------------------------------------------------------------- kit sockets
+  if (sockets.length > 0) {
+    const cutSolid = hull.buildSolid(sockets);
+    const cutGeom = colorHull(cutSolid, regionColors);
+    disposables.push(cutSolid.geometry, cutGeom);
+    hullMesh.geometry = cutGeom;
+    hullMesh.userData.solid = cutSolid.geometry;
+  }
 
   // ---------------------------------------------------------------- stand
   if (p.stand && !p.waterlineModel) {

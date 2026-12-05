@@ -28,6 +28,7 @@ Every part of the ship is generated from parameters, including the hull, castles
   - **STL** (binary, millimeters, Z-up, resting on the bed).
   - **3MF** with colors. Geometry is grouped into one part per color, so multi-material slicers (PrusaSlicer, Bambu Studio, OrcaSlicer) let you assign a filament to each part.
   - **GLB** for viewers, game engines and AR.
+- **Print as a kit.** Masts and the jib can print as separate pieces, laid flat beside the hull. Each mast has a tapered peg with a pointed end that plugs into a matching socket cut into the deck, so it only fits one way round. A clearance slider tunes the fit for your printer, and a preview shows the print plate.
 - **Print-aware geometry.** Sails, flags, spars and bulwarks are thickened to a minimum wall thickness *at the printed scale*. Every part is a closed solid. *Waterline mode* cuts the hull flat so it sits on the print bed.
 - **Share links.** The whole design is encoded in the URL. You can also save and load designs as JSON, use undo/redo (Ctrl/⌘+Z), and take PNG screenshots.
 
@@ -69,12 +70,17 @@ Sails, the jib, flags and the rudder start as parametric surfaces `(u, v) → po
 - **Export size and placement.** Exports must be exactly the requested length and rest on z = 0.
 - **Valid files.** The STL must have the correct size, and the 3MF must be a valid package whose triangles all reference existing vertices.
 - **Safe share links.** Links must round-trip, and untrusted input is clamped and filtered.
+- **Kit pieces fit.** The hull stays watertight with the sockets cut in, on every preset and on 30 random ships at random print sizes. Pegs are closed solids, pieces lie flat on a shared floor without overlapping, the plate prints at exactly the assembled ship's scale, and the default kit fits a 256 mm bed.
 - **Nothing clips or floats.** No figurehead vertex may sit behind the stem (inside the bow), across several hull shapes. Lantern posts must stand on the rail, not over the open deck.
 
 I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). Every edge in the exported 3MF pairs up exactly once in each direction, so each part is a closed solid.
 
 ## Printing tips
 
+![Kit mode: the hull with three keyed mast sockets in the deck, and the masts and jib lying flat beside it](docs/screenshot-kit.png)
+
+- **Print as a kit** for the sturdiest masts. Printed upright, a mast is a stack of thin layers that snaps easily at the deck. Lying down, its layers run along its length. Upright masts also need supports under every yard, while flat pieces need only a few under the sail bellies. The pieces are packed so the default plate is 232 × 200 mm.
+- **Peg fit:** the default clearance of 0.15 mm gives a snug press fit on most printers. If the pegs are too tight, raise the clearance. If they wobble, lower it or add a drop of glue. The jib spans the bowsprit and the foremast, so glue it in place.
 - **Waterline model** is the easiest print. It has a flat bottom, so the hull doesn't need supports.
 - **Full hull + display stand** gives a model-ship look, but the hull bottom needs supports.
 - Yards and the bowsprit overhang, so turn on supports (tree or organic supports work well).
@@ -99,15 +105,15 @@ src/
   params.ts          parameter types, defaults, UI schema, input sanitizing
   presets.ts         presets + palette-aware randomizer
   ship/
-    hull.ts          lofted, region-colored, watertight hull
+    hull.ts          lofted, region-colored, watertight hull (+ mast sockets)
     geometry.ts      thickSurface, capped tubes, cylinders, watertightness check
-    buildShip.ts     assembles all modules into a THREE.Group
+    buildShip.ts     assembles all modules into a THREE.Group (+ kit pegs)
     details.ts       figureheads, taffrail, balustrades, stern carvings, wales, deck clutter, anchor
     random.ts        seeded noise for the handmade wobble
     flagTexture.ts   procedurally drawn flags and sailcloth
   scene/viewer.ts    renderer, lights, animated sea, camera
   ui/panel.ts        control panel generated from the schema
-  export/            collect (→ mm, Z-up) · stl · threemf
+  export/            collect (→ mm, Z-up) · kit (print plate) · stl · threemf
   state.ts           share links + undo/redo
 tests/               Vitest suites
 ```

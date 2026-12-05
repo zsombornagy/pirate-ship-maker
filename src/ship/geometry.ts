@@ -176,6 +176,53 @@ export function boxAt(center: THREE.Vector3, sx: number, sy: number, sz: number)
   return g;
 }
 
+/**
+ * Closed solid between two convex polygons with the same number of corners
+ * (a prism or a tapered frustum). Winding is fixed so normals point outward.
+ */
+export function prism(bottom: THREE.Vector3[], top: THREE.Vector3[]): THREE.BufferGeometry {
+  const n = bottom.length;
+  if (top.length !== n || n < 3) throw new Error('prism needs two polygons with the same corner count');
+  const pts = [...bottom, ...top];
+  const idx: number[] = [];
+  for (let i = 1; i + 1 < n; i++) idx.push(0, i + 1, i, n, n + i, n + i + 1);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    idx.push(i, j, n + j, i, n + j, n + i);
+  }
+  // If the polygons were given the other way round, the solid is inside-out: flip it.
+  const c = new THREE.Vector3();
+  pts.forEach((v) => c.add(v));
+  c.divideScalar(pts.length);
+  const [a, b, d] = [pts[idx[0]], pts[idx[1]], pts[idx[2]]];
+  const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a));
+  if (normal.dot(new THREE.Vector3().subVectors(a, c)) < 0) {
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+  }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Grow a convex polygon outward by `d` (every edge moves out by exactly d). */
+export function offsetConvex(poly: THREE.Vector2[], d: number): THREE.Vector2[] {
+  const ccw = THREE.ShapeUtils.area(poly) > 0;
+  const n = poly.length;
+  // Outward normal of edge i (poly[i] → poly[i+1]).
+  const normal = (i: number) => {
+    const e = poly[(i + 1) % n].clone().sub(poly[i]).normalize();
+    return ccw ? new THREE.Vector2(e.y, -e.x) : new THREE.Vector2(-e.y, e.x);
+  };
+  return poly.map((_, i) => {
+    const n0 = normal((i - 1 + n) % n);
+    const n1 = normal(i);
+    // The corner moves along the bisector far enough that both edges move by d.
+    const bis = n0.clone().add(n1);
+    return poly[i].clone().addScaledVector(bis, d / (1 + n0.dot(n1)));
+  });
+}
+
 export function smoothstep(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);

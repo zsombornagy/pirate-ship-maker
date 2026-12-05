@@ -19,6 +19,8 @@ export interface PrintModel {
   parts: PrintPart[];
   /** Bounding box size in mm (x = width, y = length, z = height). */
   size: THREE.Vector3;
+  /** Millimetres per model unit that was used. */
+  scale: number;
   triangles: number;
 }
 
@@ -34,7 +36,31 @@ function isPrintable(obj: THREE.Object3D): boolean {
   return true;
 }
 
-export function collectPrintModel(root: THREE.Object3D, printLengthMm: number): PrintModel {
+/**
+ * By default the model is scaled so its length is `printLengthMm`.
+ * Pass `fixedScale` (mm per model unit) to use a known scale instead, e.g. so a
+ * kit plate prints at exactly the same size as the assembled ship.
+ */
+/** The mm-per-unit scale collectPrintModel would pick for `root` (its length fitted to printLengthMm). */
+export function printScale(root: THREE.Object3D, printLengthMm: number): number {
+  root.updateMatrixWorld(true);
+  const rootInv = root.matrixWorld.clone().invert();
+  let lo = Infinity, hi = -Infinity;
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !isPrintable(mesh)) return;
+    const m = new THREE.Matrix4().multiplyMatrices(rootInv, mesh.matrixWorld);
+    const pos = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const z = tmpA.fromBufferAttribute(pos, i).applyMatrix4(m).z;
+      lo = Math.min(lo, z);
+      hi = Math.max(hi, z);
+    }
+  });
+  return hi > lo ? printLengthMm / (hi - lo) : 1;
+}
+
+export function collectPrintModel(root: THREE.Object3D, printLengthMm: number, fixedScale?: number): PrintModel {
   root.updateMatrixWorld(true);
   // Express everything relative to the ship root, so bobbing on the waves doesn't tilt the print.
   const rootInv = root.matrixWorld.clone().invert();
@@ -81,7 +107,7 @@ export function collectPrintModel(root: THREE.Object3D, printLengthMm: number): 
     for (let i = 0; i < r.pos.length; i += 3) box.expandByPoint(tmpA.set(r.pos[i], r.pos[i + 1], r.pos[i + 2]));
   }
   const size = box.getSize(new THREE.Vector3());
-  const scale = size.y > 0 ? printLengthMm / size.y : 1;
+  const scale = fixedScale ?? (size.y > 0 ? printLengthMm / size.y : 1);
   const center = box.getCenter(new THREE.Vector3());
   const offset = new THREE.Vector3(-center.x, -center.y, -box.min.z);
 
@@ -113,5 +139,5 @@ export function collectPrintModel(root: THREE.Object3D, printLengthMm: number): 
     });
   }
 
-  return { parts, size: size.multiplyScalar(scale), triangles };
+  return { parts, size: size.multiplyScalar(scale), scale, triangles };
 }

@@ -182,6 +182,9 @@ export function presetParams(preset: Preset, keepScene: ShipParams): ShipParams 
     minThickness: keepScene.minThickness,
     waterlineModel: keepScene.waterlineModel,
     stand: keepScene.stand,
+    printKit: keepScene.printKit,
+    pegClearance: keepScene.pegClearance,
+    showKitLayout: keepScene.showKitLayout,
     showWater: keepScene.showWater,
     animateSea: keepScene.animateSea,
     rigging: keepScene.rigging,
@@ -207,7 +210,7 @@ const FLAG_COLORS = [
 /** Random ship. Shape keys are uniform in range; colors come from curated palettes. */
 export function randomParams(current: ShipParams, rnd: () => number = Math.random): ShipParams {
   const raw: Record<string, unknown> = { ...current };
-  const skip = new Set<string>(['printLength', 'minThickness', 'waterlineModel', 'stand', 'showWater', 'animateSea', 'rigging']);
+  const skip = new Set<string>(['printLength', 'minThickness', 'waterlineModel', 'stand', 'printKit', 'pegClearance', 'showKitLayout', 'showWater', 'animateSea', 'rigging']);
   for (const c of ALL_CONTROLS) {
     if (skip.has(c.key)) continue;
     if (c.type === 'range') {

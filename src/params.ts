@@ -87,6 +87,9 @@ export interface ShipParams {
   waterlineModel: boolean;
   stand: boolean;
   minThickness: number;
+  printKit: boolean;
+  pegClearance: number;
+  showKitLayout: boolean;
 
   // Scene (not part of the model, but nice to persist)
   showWater: boolean;
@@ -201,6 +204,9 @@ export const DEFAULT_PARAMS: ShipParams = {
   waterlineModel: false,
   stand: false,
   minThickness: 1.2,
+  printKit: false,
+  pegClearance: 0.15,
+  showKitLayout: false,
 
   showWater: true,
   animateSea: true,
@@ -334,6 +340,9 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       { key: 'minThickness', label: 'Min. wall thickness', type: 'range', min: 0.6, max: 3, step: 0.1, unit: 'mm', hint: 'Sails, flags and spars are thickened to at least this at print size.' },
       { key: 'waterlineModel', label: 'Waterline model (flat bottom)', type: 'toggle', hint: 'Cuts the hull at the waterline so it sits flat on the print bed.' },
       { key: 'stand', label: 'Display stand', type: 'toggle', visibleIf: (p) => !p.waterlineModel },
+      { key: 'printKit', label: 'Print as a kit (masts separate)', type: 'toggle', hint: 'Masts (and the jib) print lying flat next to the hull, then plug into keyed sockets in the deck. Stronger masts, far fewer supports.', visibleIf: hasMasts },
+      { key: 'pegClearance', label: 'Peg clearance', type: 'range', min: 0, max: 0.5, step: 0.05, unit: 'mm', hint: 'Gap on each side of a peg in its socket. Raise it if pegs are too tight, lower it if they wobble.', visibleIf: (p) => hasMasts(p) && p.printKit },
+      { key: 'showKitLayout', label: 'Preview the print layout', type: 'toggle', visibleIf: (p) => hasMasts(p) && p.printKit },
     ],
   },
   {
