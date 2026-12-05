@@ -1,0 +1,116 @@
+# ⚓ Pirate Ship Maker
+
+**Design a pirate ship in your browser, see it in 3D, and download a model you can 3D print.**
+
+Every part of the ship is generated from parameters, including the hull, castles, masts, sails, cannons and flag. Drag a slider or pick a color and the ship rebuilds instantly. When you like it, export a watertight STL or a colored 3MF that's already scaled to the size you want to print.
+
+**[▶ Try it live](https://zsombornagy.github.io/pirate-ship-maker/)**
+
+![The Pirate Ship Maker app: control panel on the left, a three-masted ship on an animated sea on the right](docs/screenshot-app.png)
+
+| Galleon preset | Ready to print, on a display stand |
+| --- | --- |
+| ![A galleon with red castles and a blue gun stripe](docs/screenshot-galleon.png) | ![A brigantine on a printable display stand](docs/screenshot-print.png) |
+
+## Features
+
+- **Modular, parametric ship.** Choose 0–3 masts with 0–3 sails each, a jib and bowsprit, a stern castle with lit windows, a forecastle, up to 14 cannons per side, a crow's nest, a ship's wheel, lanterns and a rudder.
+- **More than 50 controls.** Hull length, beam, draft, freeboard, bow sharpness, stern fullness, sheer, keel rocker, overhangs, tumblehome, sail billow, mast rake and more.
+- **Color pickers** for every surface. The hull is painted by region: below the waterline, the gun stripe, castle walls, deck and gilded trim.
+- **Jolly Roger.** Choose a skull and crossbones, crossed cutlasses, or a winged hourglass. Each symbol is drawn with canvas paths, so there are no image assets.
+- **Presets and randomizer.** Start from a Sloop, Brigantine, Galleon or Ghost Ship, or roll a random ship. Random ships take their colors from curated palettes.
+- **Printable exports**
+  - **STL** (binary, millimeters, Z-up, resting on the bed).
+  - **3MF** with colors. Geometry is grouped into one part per color, so multi-material slicers (PrusaSlicer, Bambu Studio, OrcaSlicer) let you assign a filament to each part.
+  - **GLB** for viewers, game engines and AR.
+- **Print-aware geometry.** Sails, flags, spars and bulwarks are thickened to a minimum wall thickness *at the printed scale*. Every part is a closed solid. *Waterline mode* cuts the hull flat so it sits on the print bed.
+- **Share links.** The whole design is encoded in the URL. You can also save and load designs as JSON, use undo/redo (Ctrl/⌘+Z), and take PNG screenshots.
+
+## How it works
+
+### The hull is a loft
+
+The hull is built from 161 cross-sections ("stations") from stern to bow. Each station is a closed ring that runs up the starboard side from the keel to the rail, across the deck inside the bulwarks, and back down the port side:
+
+```
+     outer rail ┐┌ inner rail
+                ││
+  castle wall   ││ ← inner bulwark
+                │└──────── deck ─────── … (mirrored to port)
+  gun stripe    │
+  waterline ─── │
+  bottom         \
+                  keel
+```
+
+A handful of curves shape every station:
+- the **plan shape**: half-beam along the length, with a sharp or bluff bow and a narrow or full transom
+- the **section shape**: a superellipse that turns V-shaped toward the ends
+- the **sheer line** and the smooth steps for the castles
+- the **keel rocker** and the **bow/stern overhangs**
+
+The ring points are spaced so a sample always lands exactly on the waterline and on the stripe edges, which keeps the color bands crisp. Neighboring rings are joined with quads, and the two end rings are capped by triangulation. The result is a single watertight solid.
+
+### Thin parts become solids
+
+Sails, the jib, flags and the rudder start as parametric surfaces `(u, v) → point`. `thickSurface()` offsets each surface both ways by half the wall thickness and stitches the edges together, which produces a closed solid with outward-facing normals. The thickness comes from the print settings. A 1.2 mm minimum on a 200 mm model becomes about 18 cm of "real" sailcloth, so what you see on screen is what gets printed.
+
+### Tested for printability
+
+`npm test` runs Vitest checks for:
+- **Watertight solids.** Every directed edge of the hull must appear exactly once, along with its reverse. This is checked for each preset, extreme settings, and 25 random ships. Every other printable mesh is checked the same way.
+- **Outward normals.** Each solid must have a positive signed volume.
+- **Export size and placement.** Exports must be exactly the requested length and rest on z = 0.
+- **Valid files.** The STL must have the correct size, and the 3MF must be a valid package whose triangles all reference existing vertices.
+- **Safe share links.** Links must round-trip, and untrusted input is clamped and filtered.
+
+I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). All 86 shells in the STL and all 11 parts in the 3MF are watertight.
+
+## Printing tips
+
+- **Waterline model** is the easiest print. It has a flat bottom, so the hull doesn't need supports.
+- **Full hull + display stand** gives a model-ship look, but the hull bottom needs supports.
+- Yards and the bowsprit overhang, so turn on supports (tree or organic supports work well).
+- The model is several overlapping solids, like a kit of parts. Modern slicers merge them automatically. In Cura this is *Union Overlapping Volumes*, which is on by default.
+- For a sturdier print, raise **Min. wall thickness**. 1.2 mm suits a 0.4 mm nozzle.
+
+## Running locally
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # geometry + export tests
+npm run build      # static site in dist/
+```
+
+Requires Node 22.12+. Pushing to `main` runs the tests and deploys to GitHub Pages through `.github/workflows/ci.yml`. To turn this on, go to *Settings → Pages → Source → GitHub Actions*.
+
+## Project structure
+
+```
+src/
+  params.ts          parameter types, defaults, UI schema, input sanitizing
+  presets.ts         presets + palette-aware randomizer
+  ship/
+    hull.ts          lofted, region-colored, watertight hull
+    geometry.ts      thickSurface, cylinders, watertightness check
+    buildShip.ts     assembles all modules into a THREE.Group
+    flagTexture.ts   procedurally drawn flags
+  scene/viewer.ts    renderer, lights, animated sea, camera
+  ui/panel.ts        control panel generated from the schema
+  export/            collect (→ mm, Z-up) · stl · threemf
+  state.ts           share links + undo/redo
+tests/               Vitest suites
+```
+
+**Tech:** TypeScript, [three.js](https://threejs.org/), Vite, Vitest, fflate (3MF zip). There's no UI framework: the panel is generated from a typed schema.
+
+## Built with AI
+
+I built this project together with an AI coding assistant ([Claude Code](https://claude.com/claude-code)). I set the direction and made the product decisions: what the app should do, how it should feel, and which trade-offs to make. Claude did most of the implementation in a pair-programming loop. Claude also checked its own work: it rendered the app in a headless browser to look at the results, and it validated the exported meshes with an independent library.
+
+<!-- Edit this section to describe your own role and what you learned. -->
+
+## License
+
+[MIT](LICENSE) © 2026 Zsombor Nagy

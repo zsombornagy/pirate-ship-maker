@@ -1,0 +1,336 @@
+/**
+ * Ship parameters: the single source of truth for everything the user can tweak.
+ *
+ * The control schema below drives three things at once:
+ *  - the UI panel (labels, ranges, grouping, visibility rules),
+ *  - sanitising untrusted input (share links, imported JSON),
+ *  - the "randomize" button.
+ */
+
+export type FlagSymbol = 'skull' | 'swords' | 'hourglass' | 'plain';
+
+export interface ShipParams {
+  // Hull
+  length: number;
+  beam: number;
+  draft: number;
+  freeboard: number;
+  bowSharpness: number;
+  sternFullness: number;
+  sheer: number;
+  keelRocker: number;
+  bowRake: number;
+  sternRake: number;
+  tumblehome: number;
+  bulwarkHeight: number;
+  hullColor: string;
+  stripeColor: string;
+  bottomColor: string;
+  deckColor: string;
+
+  // Castles
+  sternCastle: boolean;
+  sternCastleLength: number;
+  sternCastleHeight: number;
+  sternWindows: number;
+  forecastle: boolean;
+  forecastleLength: number;
+  forecastleHeight: number;
+  castleColor: string;
+  trimColor: string;
+
+  // Masts & sails
+  mastCount: number;
+  mastHeight: number;
+  mastRake: number;
+  sailTiers: number;
+  sailWidth: number;
+  sailBillow: number;
+  sailColor: string;
+  mastColor: string;
+  crowsNest: boolean;
+  jib: boolean;
+  bowsprit: boolean;
+  bowspritLength: number;
+
+  // Armament
+  cannonsPerSide: number;
+  cannonSize: number;
+  cannonColor: string;
+
+  // Flag & details
+  flag: boolean;
+  flagSymbol: FlagSymbol;
+  flagColor: string;
+  flagSymbolColor: string;
+  flagSize: number;
+  lanterns: boolean;
+  rigging: boolean;
+
+  // Print
+  printLength: number;
+  waterlineModel: boolean;
+  stand: boolean;
+  minThickness: number;
+
+  // Scene (not part of the model, but nice to persist)
+  showWater: boolean;
+  animateSea: boolean;
+}
+
+export type ParamKey = keyof ShipParams;
+
+interface BaseControl<K extends ParamKey> {
+  key: K;
+  label: string;
+  hint?: string;
+  /** Only show the control when this returns true. */
+  visibleIf?: (p: ShipParams) => boolean;
+}
+
+export interface RangeControl extends BaseControl<ParamKey> {
+  type: 'range';
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+}
+export interface ColorControl extends BaseControl<ParamKey> {
+  type: 'color';
+}
+export interface ToggleControl extends BaseControl<ParamKey> {
+  type: 'toggle';
+}
+export interface SelectControl extends BaseControl<ParamKey> {
+  type: 'select';
+  options: { value: string; label: string }[];
+}
+
+export type Control = RangeControl | ColorControl | ToggleControl | SelectControl;
+
+export interface ControlSection {
+  id: string;
+  title: string;
+  /** Sections that only affect the printed model, not the look. */
+  open?: boolean;
+  controls: Control[];
+}
+
+export const DEFAULT_PARAMS: ShipParams = {
+  length: 30,
+  beam: 8,
+  draft: 3,
+  freeboard: 2.2,
+  bowSharpness: 0.6,
+  sternFullness: 0.6,
+  sheer: 1.2,
+  keelRocker: 0.55,
+  bowRake: 3,
+  sternRake: 1.5,
+  tumblehome: 0.12,
+  bulwarkHeight: 0.9,
+  hullColor: '#5a3a22',
+  stripeColor: '#d9a441',
+  bottomColor: '#7a2e1f',
+  deckColor: '#a8794a',
+
+  sternCastle: true,
+  sternCastleLength: 0.24,
+  sternCastleHeight: 2.2,
+  sternWindows: 4,
+  forecastle: true,
+  forecastleLength: 0.16,
+  forecastleHeight: 1.4,
+  castleColor: '#45291a',
+  trimColor: '#d4af37',
+
+  mastCount: 3,
+  mastHeight: 26,
+  mastRake: 4,
+  sailTiers: 3,
+  sailWidth: 1.6,
+  sailBillow: 0.5,
+  sailColor: '#efe6cf',
+  mastColor: '#3b2616',
+  crowsNest: true,
+  jib: true,
+  bowsprit: true,
+  bowspritLength: 9,
+
+  cannonsPerSide: 6,
+  cannonSize: 1,
+  cannonColor: '#232323',
+
+  flag: true,
+  flagSymbol: 'skull',
+  flagColor: '#111111',
+  flagSymbolColor: '#f2f2f2',
+  flagSize: 1,
+  lanterns: true,
+  rigging: true,
+
+  printLength: 200,
+  waterlineModel: false,
+  stand: false,
+  minThickness: 1.2,
+
+  showWater: true,
+  animateSea: true,
+};
+
+const hasMasts = (p: ShipParams) => p.mastCount > 0;
+
+export const CONTROL_SECTIONS: ControlSection[] = [
+  {
+    id: 'hull',
+    title: 'Hull',
+    open: true,
+    controls: [
+      { key: 'length', label: 'Length', type: 'range', min: 14, max: 50, step: 0.5, unit: 'm' },
+      { key: 'beam', label: 'Beam (width)', type: 'range', min: 3.5, max: 14, step: 0.1, unit: 'm' },
+      { key: 'draft', label: 'Draft (below water)', type: 'range', min: 1, max: 6, step: 0.1, unit: 'm' },
+      { key: 'freeboard', label: 'Freeboard (above water)', type: 'range', min: 0.8, max: 5, step: 0.1, unit: 'm' },
+      { key: 'bowSharpness', label: 'Bow sharpness', type: 'range', min: 0, max: 1, step: 0.01 },
+      { key: 'sternFullness', label: 'Stern fullness', type: 'range', min: 0, max: 1, step: 0.01 },
+      { key: 'sheer', label: 'Sheer (end rise)', type: 'range', min: 0, max: 4, step: 0.05, unit: 'm' },
+      { key: 'keelRocker', label: 'Keel rocker', type: 'range', min: 0, max: 1, step: 0.01 },
+      { key: 'bowRake', label: 'Bow overhang', type: 'range', min: 0, max: 8, step: 0.1, unit: 'm' },
+      { key: 'sternRake', label: 'Stern overhang', type: 'range', min: 0, max: 5, step: 0.1, unit: 'm' },
+      { key: 'tumblehome', label: 'Tumblehome', type: 'range', min: 0, max: 0.3, step: 0.01 },
+      { key: 'bulwarkHeight', label: 'Bulwark height', type: 'range', min: 0.3, max: 1.8, step: 0.05, unit: 'm' },
+      { key: 'hullColor', label: 'Hull', type: 'color' },
+      { key: 'stripeColor', label: 'Gun stripe', type: 'color' },
+      { key: 'bottomColor', label: 'Below waterline', type: 'color' },
+      { key: 'deckColor', label: 'Deck', type: 'color' },
+    ],
+  },
+  {
+    id: 'castles',
+    title: 'Castles & Cabin',
+    controls: [
+      { key: 'sternCastle', label: 'Stern castle', type: 'toggle' },
+      { key: 'sternCastleLength', label: 'Stern castle length', type: 'range', min: 0.1, max: 0.4, step: 0.01, visibleIf: (p) => p.sternCastle },
+      { key: 'sternCastleHeight', label: 'Stern castle height', type: 'range', min: 0.8, max: 5, step: 0.1, unit: 'm', visibleIf: (p) => p.sternCastle },
+      { key: 'sternWindows', label: 'Stern windows', type: 'range', min: 0, max: 7, step: 1, visibleIf: (p) => p.sternCastle },
+      { key: 'forecastle', label: 'Forecastle', type: 'toggle' },
+      { key: 'forecastleLength', label: 'Forecastle length', type: 'range', min: 0.08, max: 0.3, step: 0.01, visibleIf: (p) => p.forecastle },
+      { key: 'forecastleHeight', label: 'Forecastle height', type: 'range', min: 0.6, max: 3.5, step: 0.1, unit: 'm', visibleIf: (p) => p.forecastle },
+      { key: 'castleColor', label: 'Castle walls', type: 'color', visibleIf: (p) => p.sternCastle || p.forecastle },
+      { key: 'trimColor', label: 'Trim', type: 'color' },
+    ],
+  },
+  {
+    id: 'rig',
+    title: 'Masts & Sails',
+    controls: [
+      { key: 'mastCount', label: 'Masts', type: 'range', min: 0, max: 3, step: 1 },
+      { key: 'mastHeight', label: 'Main mast height', type: 'range', min: 8, max: 42, step: 0.5, unit: 'm', visibleIf: hasMasts },
+      { key: 'mastRake', label: 'Mast rake', type: 'range', min: -4, max: 12, step: 0.5, unit: '°', visibleIf: hasMasts },
+      { key: 'sailTiers', label: 'Sails per mast', type: 'range', min: 0, max: 3, step: 1, visibleIf: hasMasts },
+      { key: 'sailWidth', label: 'Sail width', type: 'range', min: 0.7, max: 2.4, step: 0.05, unit: '× beam', visibleIf: hasMasts },
+      { key: 'sailBillow', label: 'Sail billow', type: 'range', min: 0, max: 1, step: 0.01, visibleIf: hasMasts },
+      { key: 'sailColor', label: 'Sails', type: 'color', visibleIf: hasMasts },
+      { key: 'mastColor', label: 'Masts & spars', type: 'color' },
+      { key: 'crowsNest', label: "Crow's nest", type: 'toggle', visibleIf: hasMasts },
+      { key: 'bowsprit', label: 'Bowsprit', type: 'toggle' },
+      { key: 'bowspritLength', label: 'Bowsprit length', type: 'range', min: 3, max: 16, step: 0.1, unit: 'm', visibleIf: (p) => p.bowsprit },
+      { key: 'jib', label: 'Jib sail', type: 'toggle', visibleIf: (p) => p.bowsprit && hasMasts(p) },
+    ],
+  },
+  {
+    id: 'cannons',
+    title: 'Cannons',
+    controls: [
+      { key: 'cannonsPerSide', label: 'Cannons per side', type: 'range', min: 0, max: 14, step: 1 },
+      { key: 'cannonSize', label: 'Cannon size', type: 'range', min: 0.5, max: 1.8, step: 0.05, visibleIf: (p) => p.cannonsPerSide > 0 },
+      { key: 'cannonColor', label: 'Cannons', type: 'color', visibleIf: (p) => p.cannonsPerSide > 0 },
+    ],
+  },
+  {
+    id: 'flag',
+    title: 'Flag & Details',
+    controls: [
+      { key: 'flag', label: 'Flag', type: 'toggle' },
+      {
+        key: 'flagSymbol',
+        label: 'Symbol',
+        type: 'select',
+        options: [
+          { value: 'skull', label: 'Skull' },
+          { value: 'swords', label: 'Swords' },
+          { value: 'hourglass', label: 'Hourglass' },
+          { value: 'plain', label: 'Plain' },
+        ],
+        visibleIf: (p) => p.flag,
+      },
+      { key: 'flagSize', label: 'Flag size', type: 'range', min: 0.5, max: 2, step: 0.05, visibleIf: (p) => p.flag },
+      { key: 'flagColor', label: 'Flag', type: 'color', visibleIf: (p) => p.flag },
+      { key: 'flagSymbolColor', label: 'Symbol', type: 'color', visibleIf: (p) => p.flag && p.flagSymbol !== 'plain' },
+      { key: 'lanterns', label: 'Stern lanterns', type: 'toggle' },
+      { key: 'rigging', label: 'Rigging lines (preview only)', type: 'toggle' },
+    ],
+  },
+  {
+    id: 'print',
+    title: 'Print Settings',
+    controls: [
+      { key: 'printLength', label: 'Printed length', type: 'range', min: 60, max: 400, step: 5, unit: 'mm' },
+      { key: 'minThickness', label: 'Min. wall thickness', type: 'range', min: 0.6, max: 3, step: 0.1, unit: 'mm', hint: 'Sails, flags and spars are thickened to at least this at print size.' },
+      { key: 'waterlineModel', label: 'Waterline model (flat bottom)', type: 'toggle', hint: 'Cuts the hull at the waterline so it sits flat on the print bed.' },
+      { key: 'stand', label: 'Display stand', type: 'toggle', visibleIf: (p) => !p.waterlineModel },
+    ],
+  },
+  {
+    id: 'scene',
+    title: 'Scene',
+    controls: [
+      { key: 'showWater', label: 'Show sea', type: 'toggle' },
+      { key: 'animateSea', label: 'Animate waves', type: 'toggle', visibleIf: (p) => p.showWater },
+    ],
+  },
+];
+
+export const ALL_CONTROLS: Control[] = CONTROL_SECTIONS.flatMap((s) => s.controls);
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Turn arbitrary input (share link, JSON file) into valid params.
+ * Unknown keys are dropped, invalid values fall back to the defaults,
+ * numbers are clamped and snapped to the control's range.
+ */
+export function sanitizeParams(raw: unknown, base: ShipParams = DEFAULT_PARAMS): ShipParams {
+  const out: ShipParams = { ...base };
+  if (!raw || typeof raw !== 'object') return out;
+  const input = raw as Record<string, unknown>;
+  const target = out as unknown as Record<string, unknown>;
+
+  for (const c of ALL_CONTROLS) {
+    const v = input[c.key];
+    if (v === undefined) continue;
+    switch (c.type) {
+      case 'range': {
+        const n = typeof v === 'number' ? v : Number(v);
+        if (Number.isFinite(n)) {
+          const snapped = Math.round((n - c.min) / c.step) * c.step + c.min;
+          target[c.key] = clamp(Number(snapped.toFixed(6)), c.min, c.max);
+        }
+        break;
+      }
+      case 'color':
+        if (typeof v === 'string' && HEX_COLOR.test(v)) target[c.key] = v.toLowerCase();
+        break;
+      case 'toggle':
+        if (typeof v === 'boolean') target[c.key] = v;
+        break;
+      case 'select':
+        if (typeof v === 'string' && c.options.some((o) => o.value === v)) target[c.key] = v;
+        break;
+    }
+  }
+  return out;
+}
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}

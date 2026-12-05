@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pirate Ship Maker</title>
+    <meta name="description" content="Design a pirate ship from parametric modules, preview it in 3D and download a printable STL or 3MF." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M8 40h48l-6 12H14z' fill='%235a3a22'/%3E%3Cpath d='M30 6v34' stroke='%233b2616' stroke-width='3'/%3E%3Cpath d='M14 12h30l-2 22H16z' fill='%23efe6cf'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar" aria-label="Ship designer">
+        <header class="brand">
+          <svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true">
+            <path d="M6 40h52l-7 13H13z" fill="#d4af37" />
+            <path d="M31 4v36" stroke="#d4af37" stroke-width="3" />
+            <path d="M14 10h32c-3 8-3 16 0 24H14c3-8 3-16 0-24z" fill="#efe6cf" />
+            <path d="M33 4h12l-3 4 3 4H33z" fill="#d4af37" />
+          </svg>
+          <div>
+            <h1>Pirate Ship Maker</h1>
+            <p>Design it. Sail it. Print it.</p>
+          </div>
+        </header>
+
+        <div class="presets-wrap">
+          <span class="label">Start from</span>
+          <div id="presets" class="chips"></div>
+        </div>
+
+        <div id="controls"></div>
+
+        <footer id="export">
+          <dl class="stats">
+            <div><dt>Print size</dt><dd id="stat-size">–</dd></div>
+            <div><dt>Triangles</dt><dd id="stat-tris">–</dd></div>
+          </dl>
+          <div class="export-buttons">
+            <button id="export-stl" class="primary" type="button" title="Binary STL in millimetres, for any slicer">Download STL</button>
+            <button id="export-3mf" type="button" title="3MF with colours, one part per colour">3MF</button>
+            <button id="export-glb" type="button" title="glTF binary for viewers, game engines and AR">GLB</button>
+          </div>
+          <div class="file-links">
+            <button id="save-json" type="button" class="link">Save design</button>
+            <button id="load-json" type="button" class="link">Open design…</button>
+            <input id="load-json-input" type="file" accept="application/json,.json" hidden />
+          </div>
+        </footer>
+      </aside>
+
+      <main id="viewport">
+        <div class="toolbar" role="toolbar" aria-label="View tools">
+          <button id="randomize" type="button" title="Random ship"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg> Randomize</button>
+          <span class="sep"></span>
+          <button id="undo" type="button" title="Undo (Ctrl/⌘+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+          <button id="redo" type="button" title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+          <span class="sep"></span>
+          <button id="frame" type="button" title="Reset camera">Reset view</button>
+          <button id="screenshot" type="button" title="Save a PNG of the view">Screenshot</button>
+          <button id="share" type="button" title="Copy a link to this ship">Share link</button>
+          <button id="reset" type="button" class="subtle" title="Back to the default ship">New ship</button>
+        </div>
+        <p class="hint">Drag to orbit · scroll to zoom · right-drag to pan</p>
+        <div id="toast" role="status" aria-live="polite"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

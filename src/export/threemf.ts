@@ -1,0 +1,144 @@
+import { strToU8, zipSync } from 'fflate';
+import type { PrintModel } from './collect';
+
+/**
+ * 3MF export (3D Manufacturing Format).
+ *
+ * Geometry is grouped into one object per colour (the hull, which carries its
+ * own per-triangle colours, is its own object). Everything is wrapped in a single
+ * assembly object, so slicers such as PrusaSlicer, Bambu Studio and OrcaSlicer
+ * load it as one model made of parts and you can assign a filament per part.
+ */
+
+interface MeshObject {
+  name: string;
+  positions: Float32Array;
+  triColors: string[];
+  multiColor: boolean;
+}
+
+export function to3MF(model: PrintModel, title = 'Pirate ship'): Uint8Array {
+  // Group single-colour parts by colour; keep multi-colour parts on their own.
+  const objects: MeshObject[] = [];
+  const byColor = new Map<string, { positions: number[]; names: Set<string> }>();
+  for (const part of model.parts) {
+    if (part.triColors.length === 0) continue;
+    if (part.multiColor) {
+      objects.push({ ...part });
+      continue;
+    }
+    const color = part.triColors[0];
+    let g = byColor.get(color);
+    if (!g) byColor.set(color, (g = { positions: [], names: new Set() }));
+    for (let i = 0; i < part.positions.length; i++) g.positions.push(part.positions[i]);
+    g.names.add(part.name);
+  }
+  for (const [color, g] of byColor) {
+    const tris = g.positions.length / 9;
+    objects.push({
+      name: [...g.names].slice(0, 4).join(', ') + (g.names.size > 4 ? ', …' : ''),
+      positions: new Float32Array(g.positions),
+      triColors: new Array(tris).fill(color),
+      multiColor: false,
+    });
+  }
+
+  const palette: string[] = [];
+  const paletteIndex = new Map<string, number>();
+  const colorId = (c: string) => {
+    let i = paletteIndex.get(c);
+    if (i === undefined) {
+      i = palette.length;
+      palette.push(c);
+      paletteIndex.set(c, i);
+    }
+    return i;
+  };
+
+  const MATERIALS_ID = 1;
+  const parts: string[] = [];
+  const objectIds: number[] = [];
+  let nextId = 2;
+  for (const obj of objects) {
+    const id = nextId++;
+    objectIds.push(id);
+    parts.push(meshObjectXml(id, obj, MATERIALS_ID, colorId));
+  }
+  const assemblyId = nextId++;
+
+  const materialsXml =
+    `<basematerials id="${MATERIALS_ID}">` +
+    palette.map((c, i) => `<base name="color ${i + 1}" displaycolor="${c.toUpperCase()}FF"/>`).join('') +
+    `</basematerials>`;
+
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">` +
+    `<metadata name="Title">${escapeXml(title)}</metadata>` +
+    `<metadata name="Application">Pirate Ship Maker</metadata>` +
+    `<resources>${materialsXml}${parts.join('')}` +
+    `<object id="${assemblyId}" type="model" name="${escapeXml(title)}"><components>` +
+    objectIds.map((id) => `<component objectid="${id}"/>`).join('') +
+    `</components></object></resources>` +
+    `<build><item objectid="${assemblyId}"/></build></model>`;
+
+  return zipSync(
+    {
+      '[Content_Types].xml': strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+          `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+          `<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`,
+      ),
+      '_rels/.rels': strToU8(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+          `<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`,
+      ),
+      '3D/3dmodel.model': strToU8(xml),
+    },
+    { level: 6 },
+  );
+}
+
+function meshObjectXml(id: number, obj: MeshObject, pid: number, colorId: (c: string) => number): string {
+  // Weld identical vertices (3MF wants an indexed mesh).
+  const vertIndex = new Map<string, number>();
+  const verts: string[] = [];
+  const tris: string[] = [];
+  const p = obj.positions;
+  const vid = (k: number) => {
+    const x = fmt(p[k]), y = fmt(p[k + 1]), z = fmt(p[k + 2]);
+    const key = `${x},${y},${z}`;
+    let i = vertIndex.get(key);
+    if (i === undefined) {
+      i = verts.length;
+      vertIndex.set(key, i);
+      verts.push(`<vertex x="${x}" y="${y}" z="${z}"/>`);
+    }
+    return i;
+  };
+  const baseColor = colorId(obj.triColors[0]);
+  for (let t = 0; t < obj.triColors.length; t++) {
+    const a = vid(t * 9), b = vid(t * 9 + 3), c = vid(t * 9 + 6);
+    if (a === b || b === c || a === c) continue; // collapsed by welding
+    const ci = colorId(obj.triColors[t]);
+    tris.push(
+      obj.multiColor
+        ? `<triangle v1="${a}" v2="${b}" v3="${c}" pid="${pid}" p1="${ci}"/>`
+        : `<triangle v1="${a}" v2="${b}" v3="${c}"/>`,
+    );
+  }
+  return (
+    `<object id="${id}" type="model" pid="${pid}" pindex="${baseColor}" name="${escapeXml(obj.name)}">` +
+    `<mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh></object>`
+  );
+}
+
+/** Fixed-precision number; avoids "-0.0000", which would stop vertices from welding. */
+function fmt(n: number): string {
+  const s = n.toFixed(4);
+  return s === '-0.0000' ? '0.0000' : s;
+}
+
+function escapeXml(s: string): string {
+  return s.replace(/[<>&"']/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[ch]!);
+}

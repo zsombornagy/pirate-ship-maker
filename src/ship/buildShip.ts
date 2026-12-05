@@ -1,0 +1,447 @@
+import * as THREE from 'three';
+import type { ShipParams } from '../params';
+import { boxAt, cylinderBetween, lerp, thickSurface } from './geometry';
+import { colorHull, HullShape, type HullRegion } from './hull';
+import { makeFlagTexture } from './flagTexture';
+
+/**
+ * Assemble the whole ship from the parameter set.
+ *
+ * Every mesh is a closed solid (cylinders, boxes, lathes, thick surfaces and the
+ * lofted hull), so the union of all of them is printable. Parts that cannot be
+ * printed (rigging lines, lights) are tagged with `userData.printable = false`.
+ */
+
+export interface BuiltShip {
+  group: THREE.Group;
+  hull: HullShape;
+  /** Model units → millimetres at the chosen print size (approximate, see estimateOverallLength). */
+  mmPerUnit: number;
+  dispose(): void;
+}
+
+/** Bow-sprit tip to stern, used to pick the print scale before building. */
+export function estimateOverallLength(p: ShipParams): number {
+  const bowsprit = p.bowsprit ? p.bowspritLength * Math.cos(THREE.MathUtils.degToRad(18)) : 0;
+  return p.length + p.bowRake + p.sternRake + bowsprit;
+}
+
+/** Mast stations (stern → bow) and relative heights for 1–3 masts. */
+function mastLayout(count: number): { t: number; scale: number; main: boolean }[] {
+  switch (count) {
+    case 1:
+      return [{ t: 0.56, scale: 1, main: true }];
+    case 2:
+      return [
+        { t: 0.36, scale: 1, main: true },
+        { t: 0.66, scale: 0.88, main: false },
+      ];
+    case 3:
+      return [
+        { t: 0.25, scale: 0.72, main: false },
+        { t: 0.5, scale: 1, main: true },
+        { t: 0.74, scale: 0.86, main: false },
+      ];
+    default:
+      return [];
+  }
+}
+
+export function buildShip(p: ShipParams): BuiltShip {
+  const group = new THREE.Group();
+  group.name = 'ship';
+  const disposables: { dispose(): void }[] = [];
+
+  const mmPerUnit = p.printLength / estimateOverallLength(p);
+  /** Minimum printable thickness in model units. */
+  const minT = p.minThickness / mmPerUnit;
+
+  const materials = new Map<string, THREE.MeshStandardMaterial>();
+  const mat = (color: string, opts: THREE.MeshStandardMaterialParameters = {}) => {
+    const key = color + JSON.stringify(opts);
+    let m = materials.get(key);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...opts });
+      materials.set(key, m);
+      disposables.push(m);
+    }
+    return m;
+  };
+
+  const add = (
+    geom: THREE.BufferGeometry,
+    material: THREE.Material,
+    name: string,
+    parent: THREE.Object3D = group,
+    printColor?: string,
+  ) => {
+    const mesh = new THREE.Mesh(geom, material);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (printColor) mesh.userData.printColor = printColor;
+    parent.add(mesh);
+    disposables.push(geom);
+    return mesh;
+  };
+
+  // ---------------------------------------------------------------- hull
+  const hull = new HullShape(p, Math.max(0.22, minT * 1.4));
+  const solid = hull.buildSolid();
+  const c = (hex: string) => new THREE.Color(hex);
+  const regionColors: Record<HullRegion, THREE.Color> = {
+    bottom: c(p.bottomColor),
+    hull: c(p.hullColor),
+    stripe: c(p.stripeColor),
+    castle: c(p.castleColor),
+    trim: c(p.trimColor),
+    inner: c(p.hullColor).multiplyScalar(0.8),
+    deck: c(p.deckColor),
+  };
+  const hullGeom = colorHull(solid, regionColors);
+  disposables.push(solid.geometry);
+  const hullMesh = add(hullGeom, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), 'hull');
+  disposables.push(hullMesh.material as THREE.Material);
+  // Keep the indexed solid around for exporters/tests that want topology.
+  hullMesh.userData.solid = solid.geometry;
+
+  const wood = mat(p.mastColor);
+  const trim = mat(p.trimColor, { metalness: 0.45, roughness: 0.45 });
+  const dark = mat('#140d08');
+
+  // ---------------------------------------------------------------- deck details
+  const layout = p.mastCount > 0 ? mastLayout(p.mastCount) : [];
+  const deckDetailTs: number[] = [];
+  for (let i = 0; i + 1 < layout.length; i++) deckDetailTs.push((layout[i].t + layout[i + 1].t) / 2);
+  if (layout.length < 2) deckDetailTs.push(0.42);
+  for (const t of deckDetailTs) {
+    const st = hull.station(t);
+    if (st.deckY - st.sheerY > 0.2) continue; // skip on castles
+    const w = hull.innerHalfWidth(t, st) * 0.7;
+    const hatch = boxAt(new THREE.Vector3(0, st.deckY + 0.15, st.z), w, 0.5, Math.min(2.2, p.length * 0.06));
+    add(hatch, mat(new THREE.Color(p.deckColor).multiplyScalar(0.7).getStyle()), 'hatch', group, p.deckColor);
+  }
+
+  if (p.sternCastle) {
+    // Ship's wheel on the stern castle.
+    const t = p.sternCastleLength * 0.62;
+    const st = hull.station(t);
+    const r = 0.75;
+    const tube = Math.max(0.09, minT * 0.55);
+    const wheelY = st.deckY + 1.15;
+    const wheel = new THREE.TorusGeometry(r, tube, 8, 24);
+    wheel.translate(0, wheelY, st.z);
+    add(wheel, wood, 'wheel');
+    add(boxAt(new THREE.Vector3(0, st.deckY + 0.55, st.z - 0.35), 0.45, 1.3, 0.45), wood, 'wheel-stand');
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI;
+      const d = new THREE.Vector3(Math.cos(a) * (r + 0.15), Math.sin(a) * (r + 0.15), 0);
+      add(cylinderBetween(new THREE.Vector3(0, wheelY, st.z).sub(d), new THREE.Vector3(0, wheelY, st.z).add(d), tube * 0.8, tube * 0.8, 6), wood, 'wheel-spoke');
+    }
+    add(cylinderBetween(new THREE.Vector3(0, wheelY, st.z - 0.4), new THREE.Vector3(0, wheelY, st.z + 0.1), tube * 1.4), wood, 'wheel-hub');
+  }
+
+  // ---------------------------------------------------------------- rudder
+  {
+    const st0 = hull.station(0);
+    const yBottom = p.waterlineModel ? 0 : st0.keelY - 0.2;
+    const yTop = st0.sheerY - 0.6;
+    const chord = Math.max(1, p.length * 0.04);
+    const rudder = thickSurface(
+      (u, v) => {
+        const y = lerp(yBottom, yTop, v);
+        const zHull = hull.zAt(0, Math.max(y, st0.keelY), st0);
+        return new THREE.Vector3(0, y, zHull + 0.3 - u * chord * (1 - 0.5 * v));
+      },
+      new THREE.Vector3(1, 0, 0),
+      Math.max(0.3, minT),
+      2,
+      6,
+    );
+    add(rudder, mat(p.hullColor), 'rudder');
+  }
+
+  // ---------------------------------------------------------------- cannons
+  if (p.cannonsPerSide > 0) {
+    const n = p.cannonsPerSide;
+    const cs = p.cannonSize;
+    const iron = mat(p.cannonColor, { metalness: 0.6, roughness: 0.4 });
+    const t0 = 0.22, t1 = 0.78;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0.5 : lerp(t0, t1, i / (n - 1));
+      const st = hull.station(t);
+      const y = st.sheerY - hull.stripe.offset - hull.stripe.width / 2;
+      const x = hull.xAt(t, y, st);
+      const z = hull.zAt(t, y, st);
+      const portSize = 0.62 * cs;
+      const r = Math.max(0.17 * cs, minT * 0.6);
+      for (const side of [1, -1]) {
+        add(boxAt(new THREE.Vector3(side * (x - 0.05), y, z), 0.3, portSize, portSize), dark, 'gunport', group, '#140d08');
+        add(
+          cylinderBetween(new THREE.Vector3(side * (x - 0.4), y, z), new THREE.Vector3(side * (x + 1.0 * cs), y, z), r * 1.15, r, 10),
+          iron,
+          'cannon',
+        );
+        // Muzzle ring
+        add(
+          cylinderBetween(new THREE.Vector3(side * (x + 0.85 * cs), y, z), new THREE.Vector3(side * (x + 1.0 * cs), y, z), r * 1.3, r * 1.3, 10),
+          iron,
+          'cannon',
+        );
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- stern windows & lanterns
+  const st0 = hull.station(0);
+  const sternZ = hull.sternZ();
+  if (p.sternCastle && p.sternWindows > 0) {
+    const n = p.sternWindows;
+    const xTop = hull.xAt(0, st0.deckY, st0);
+    const span = xTop * 2 * 0.78;
+    const cell = span / n;
+    const w = Math.min(1.3, cell * 0.68);
+    const castleH = st0.deckY - st0.sheerY;
+    const h = Math.min(1.9, castleH * 0.55);
+    const y = st0.sheerY + castleH * 0.5;
+    const glass = mat('#ffcf73', { emissive: '#ff9d2e', emissiveIntensity: 0.9, roughness: 0.3 });
+    for (let i = 0; i < n; i++) {
+      const x = -span / 2 + cell * (i + 0.5);
+      const z = hull.zAt(0, y, st0);
+      add(boxAt(new THREE.Vector3(x, y, z - 0.05), w + 0.28, h + 0.28, 0.3), trim, 'window-frame', group, p.trimColor);
+      add(boxAt(new THREE.Vector3(x, y, z - 0.12), w, h, 0.3), glass, 'window', group, '#ffcf73');
+    }
+  }
+
+  if (p.lanterns) {
+    const lamp = mat('#ffd27a', { emissive: '#ffb347', emissiveIntensity: 1.2, roughness: 0.3 });
+    const xs = p.sternCastle ? [-1, 1] : [0];
+    const inner = hull.innerHalfWidth(0.015);
+    for (const s of xs) {
+      const base = new THREE.Vector3(s * inner * 0.7, st0.railY - 0.1, sternZ + 0.35);
+      const postTop = base.clone().add(new THREE.Vector3(0, 1.1, -0.35));
+      add(cylinderBetween(base, postTop, Math.max(0.1, minT * 0.6)), wood, 'lantern-post');
+      const body = cylinderBetween(postTop, postTop.clone().add(new THREE.Vector3(0, 0.75, 0)), 0.32, 0.38, 8);
+      add(body, lamp, 'lantern', group, '#ffd27a');
+      const cap = cylinderBetween(postTop.clone().add(new THREE.Vector3(0, 0.75, 0)), postTop.clone().add(new THREE.Vector3(0, 1.15, 0)), 0.42, 0.06, 8);
+      add(cap, trim, 'lantern-cap', group, p.trimColor);
+    }
+    const glow = new THREE.PointLight('#ffb347', 30, 14, 2);
+    glow.position.set(0, st0.railY + 1.6, sternZ - 0.5);
+    glow.userData.printable = false;
+    group.add(glow);
+  }
+
+  // ---------------------------------------------------------------- bowsprit
+  let bowspritTip: THREE.Vector3 | null = null;
+  let bowspritBase: THREE.Vector3 | null = null;
+  if (p.bowsprit) {
+    const t = 0.94;
+    const st = hull.station(t);
+    const base = new THREE.Vector3(0, st.deckY + 0.4, hull.zAt(t, st.deckY, st) - 1.5);
+    const ang = THREE.MathUtils.degToRad(18);
+    const dir = new THREE.Vector3(0, Math.sin(ang), Math.cos(ang));
+    const tip = base.clone().addScaledVector(dir, p.bowspritLength + 1.5);
+    const r = Math.max(0.3, minT * 0.9);
+    add(cylinderBetween(base, tip, r, r * 0.55, 10), wood, 'bowsprit');
+    bowspritTip = tip;
+    bowspritBase = base.clone().addScaledVector(dir, 2.0);
+  }
+
+  // ---------------------------------------------------------------- masts, yards, sails
+  const sailMat = mat(p.sailColor, { roughness: 0.95 });
+  const sailT = Math.max(0.05, minT);
+  const mastTops: THREE.Vector3[] = [];
+  const mastPoint = (mast: THREE.Object3D, y: number) => mast.localToWorld(new THREE.Vector3(0, y, 0));
+  const masts: { obj: THREE.Group; H: number; t: number }[] = [];
+
+  for (const m of layout) {
+    const st = hull.station(m.t);
+    const H = p.mastHeight * m.scale;
+    const mast = new THREE.Group();
+    mast.name = 'mast-group';
+    mast.position.set(0, st.deckY, st.z);
+    mast.rotation.x = -THREE.MathUtils.degToRad(p.mastRake);
+    group.add(mast);
+    mast.updateMatrixWorld(true);
+    masts.push({ obj: mast, H, t: m.t });
+
+    const rb = Math.max(H * 0.017, minT * 0.9);
+    const rt = Math.max(rb * 0.55, minT * 0.6);
+    add(cylinderBetween(new THREE.Vector3(0, -0.8, 0), new THREE.Vector3(0, H, 0), rb, rt, 12), wood, 'mast', mast);
+    mastTops.push(mastPoint(mast, H));
+
+    if (p.sailTiers > 0) {
+      const y0 = 0.24 * H;
+      const y1 = 0.9 * H;
+      const span = (y1 - y0) / p.sailTiers;
+      for (let k = 0; k < p.sailTiers; k++) {
+        const foot = p.sailWidth * p.beam * m.scale * (1 - 0.16 * k);
+        const head = foot * 0.84;
+        const bottom = y0 + k * span + span * 0.06;
+        const top = y0 + (k + 1) * span;
+        const ry = Math.max(0.13 * m.scale, minT * 0.75);
+        const yardZ = rb * 0.6;
+        add(
+          cylinderBetween(new THREE.Vector3(-head / 2 - 0.5, top, yardZ), new THREE.Vector3(head / 2 + 0.5, top, yardZ), ry, ry, 8),
+          wood,
+          'yard',
+          mast,
+        );
+        const belly = p.sailBillow * 0.2 * foot;
+        const sail = thickSurface(
+          (u, v) => {
+            const width = lerp(foot, head, v);
+            const y = lerp(bottom, top, v);
+            const z = yardZ + belly * Math.sin(Math.PI * u) ** 0.8 * (1 - v * v) * (0.55 + 0.45 * (1 - v));
+            return new THREE.Vector3((u - 0.5) * width, y, z);
+          },
+          new THREE.Vector3(0, 0, 1),
+          sailT,
+          16,
+          10,
+        );
+        add(sail, sailMat, 'sail', mast, p.sailColor);
+      }
+    }
+
+    if (p.crowsNest && m.main) {
+      const rn = Math.max(0.9, rb * 3) * Math.sqrt(m.scale);
+      const hN = 0.9;
+      const wall = Math.max(0.12, minT);
+      const profile = [
+        new THREE.Vector2(0, 0),
+        new THREE.Vector2(rn * 0.8, 0),
+        new THREE.Vector2(rn, hN),
+        new THREE.Vector2(rn - wall, hN),
+        new THREE.Vector2(rn * 0.8 - wall, wall),
+        new THREE.Vector2(0, wall),
+      ].reverse();
+      const nest = new THREE.LatheGeometry(profile, 20);
+      nest.translate(0, 0.92 * H - 0.3, 0);
+      add(nest, wood, 'crows-nest', mast);
+    }
+  }
+
+  // Jib: triangle from the foremast head down to the bowsprit.
+  if (p.jib && bowspritTip && bowspritBase && masts.length > 0) {
+    const fore = masts[masts.length - 1];
+    const head = mastPoint(fore.obj, fore.H * 0.86);
+    head.z += 0.4;
+    const tackEnd = bowspritTip.clone().lerp(bowspritBase, 0.08);
+    const clew = bowspritBase.clone().lerp(head, 0.18);
+    const jibBelly = p.sailBillow * 0.06 * head.distanceTo(tackEnd);
+    const jib = thickSurface(
+      (u, v) => {
+        const footPt = tackEnd.clone().lerp(clew, u);
+        const pt = footPt.lerp(head, v);
+        pt.x += jibBelly * Math.sin(Math.PI * u) * (1 - v);
+        return pt;
+      },
+      new THREE.Vector3(1, 0, 0),
+      sailT,
+      10,
+      10,
+    );
+    add(jib, sailMat, 'jib', group, p.sailColor);
+  }
+
+  // ---------------------------------------------------------------- flag
+  if (p.flag) {
+    const fw = 3.4 * p.flagSize * Math.sqrt(Math.max(p.mastHeight, 12) / 26);
+    const fh = fw * 0.64;
+    let parent: THREE.Object3D;
+    let topY: number;
+    let attachZ: number;
+    const main = masts.find((_, i) => layout[i].main);
+    if (main) {
+      parent = main.obj;
+      topY = main.H - 0.15;
+      attachZ = -Math.max(main.H * 0.017, minT * 0.9) * 0.4;
+    } else {
+      // No masts: fly the flag from an ensign staff at the stern.
+      const staffBase = new THREE.Vector3(0, st0.deckY - 0.2, sternZ + 0.6);
+      const staffH = 2.5 + fh * 1.4;
+      add(cylinderBetween(staffBase, staffBase.clone().add(new THREE.Vector3(0, staffH, 0)), Math.max(0.12, minT * 0.7)), wood, 'flagstaff');
+      parent = group;
+      topY = staffBase.y + staffH - 0.1;
+      attachZ = staffBase.z;
+    }
+    const flagGeom = thickSurface(
+      (u, v) =>
+        new THREE.Vector3(
+          0.09 * fw * u * Math.sin(Math.PI * 2 * u * 1.15 + 0.6 * v),
+          topY - fh * (1 - v),
+          attachZ - u * fw,
+        ),
+      new THREE.Vector3(1, 0, 0),
+      Math.max(0.05, minT),
+      20,
+      8,
+    );
+    const tex = makeFlagTexture(p.flagSymbol, p.flagColor, p.flagSymbolColor);
+    disposables.push(tex);
+    const flagMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
+    disposables.push(flagMat);
+    add(flagGeom, flagMat, 'flag', parent, p.flagColor);
+  }
+
+  // ---------------------------------------------------------------- stand
+  if (p.stand && !p.waterlineModel) {
+    const standMat = mat(p.mastColor);
+    const plateTop = -p.draft - 2.2;
+    const plateT = Math.max(0.5, minT * 2);
+    add(boxAt(new THREE.Vector3(0, plateTop - plateT / 2, 0), p.beam * 0.55, plateT, p.length * 0.6), standMat, 'stand-plate', group, p.mastColor);
+    for (const t of [0.3, 0.7]) {
+      const st = hull.station(t);
+      const top = new THREE.Vector3(0, st.keelY + 0.5, st.z);
+      add(cylinderBetween(new THREE.Vector3(0, plateTop - 0.1, st.z), top, 0.35, 0.3, 12), standMat, 'stand-post');
+      add(boxAt(new THREE.Vector3(0, st.keelY + 0.15, st.z), Math.min(2, p.beam * 0.25), 0.5, 0.8), standMat, 'stand-cradle', group, p.mastColor);
+    }
+  }
+
+  // ---------------------------------------------------------------- rigging (preview only)
+  if (p.rigging && masts.length > 0) {
+    const pts: THREE.Vector3[] = [];
+    const line = (a: THREE.Vector3, b: THREE.Vector3) => pts.push(a, b);
+    masts.forEach((m, i) => {
+      const anchor = mastPoint(m.obj, m.H * 0.86);
+      for (const side of [1, -1]) {
+        for (const dz of [0.5, 1.6, 2.7]) {
+          const t = Math.max(0.01, m.t - dz / p.length);
+          const st = hull.station(t);
+          line(anchor, new THREE.Vector3(side * hull.xAt(t, st.deckY, st), st.railY, st.z));
+        }
+      }
+      // Stay to the next mast forward (or the bowsprit).
+      const next = masts[i + 1];
+      if (next) line(mastPoint(m.obj, m.H * 0.97), mastPoint(next.obj, next.H * 0.3));
+      else if (bowspritTip) line(mastPoint(m.obj, m.H * 0.97), bowspritTip);
+      else {
+        const st = hull.station(0.97);
+        line(mastPoint(m.obj, m.H * 0.97), new THREE.Vector3(0, st.railY, hull.zAt(0.97, st.deckY, st)));
+      }
+    });
+    // Backstay from the aftmost mast to the stern.
+    line(mastPoint(masts[0].obj, masts[0].H * 0.95), new THREE.Vector3(0, st0.railY, sternZ + 0.3));
+
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    const lm = new THREE.LineBasicMaterial({ color: '#2b1d12', transparent: true, opacity: 0.85 });
+    const lines = new THREE.LineSegments(g, lm);
+    lines.name = 'rigging';
+    lines.userData.printable = false;
+    group.add(lines);
+    disposables.push(g, lm);
+  }
+
+  group.updateMatrixWorld(true);
+
+  return {
+    group,
+    hull,
+    mmPerUnit,
+    dispose() {
+      for (const d of disposables) d.dispose();
+    },
+  };
+}

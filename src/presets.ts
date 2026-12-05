@@ -1,0 +1,184 @@
+import { ALL_CONTROLS, DEFAULT_PARAMS, sanitizeParams, type ShipParams } from './params';
+
+export interface Preset {
+  id: string;
+  name: string;
+  params: Partial<ShipParams>;
+}
+
+export const PRESETS: Preset[] = [
+  {
+    id: 'brigantine',
+    name: 'Brigantine',
+    params: {
+      ...DEFAULT_PARAMS,
+      mastCount: 2,
+      mastHeight: 24,
+      length: 26,
+      beam: 7,
+      cannonsPerSide: 5,
+      sternCastleHeight: 1.8,
+      forecastle: false,
+    },
+  },
+  {
+    id: 'sloop',
+    name: 'Sloop',
+    params: {
+      length: 17,
+      beam: 5.2,
+      draft: 2,
+      freeboard: 1.3,
+      bowSharpness: 0.8,
+      sternFullness: 0.35,
+      sheer: 0.7,
+      keelRocker: 0.45,
+      bowRake: 2.5,
+      sternRake: 1,
+      tumblehome: 0.05,
+      bulwarkHeight: 0.7,
+      hullColor: '#1c1c1f',
+      stripeColor: '#9e2a2b',
+      bottomColor: '#d8cfb8',
+      deckColor: '#b08a5a',
+      sternCastle: true,
+      sternCastleLength: 0.18,
+      sternCastleHeight: 1,
+      sternWindows: 2,
+      forecastle: false,
+      mastCount: 1,
+      mastHeight: 19,
+      mastRake: 5,
+      sailTiers: 2,
+      sailWidth: 1.7,
+      sailBillow: 0.6,
+      sailColor: '#e9dfc7',
+      bowsprit: true,
+      bowspritLength: 7,
+      jib: true,
+      cannonsPerSide: 3,
+      cannonSize: 0.8,
+      flagSymbol: 'swords',
+    },
+  },
+  {
+    id: 'galleon',
+    name: 'Galleon',
+    params: {
+      length: 44,
+      beam: 11.5,
+      draft: 4.2,
+      freeboard: 3.4,
+      bowSharpness: 0.45,
+      sternFullness: 0.85,
+      sheer: 2,
+      keelRocker: 0.6,
+      bowRake: 5.5,
+      sternRake: 2.5,
+      tumblehome: 0.2,
+      bulwarkHeight: 1.1,
+      hullColor: '#6b3f22',
+      stripeColor: '#2e4a7d',
+      bottomColor: '#d8cfb8',
+      deckColor: '#b9895a',
+      sternCastle: true,
+      sternCastleLength: 0.3,
+      sternCastleHeight: 4,
+      sternWindows: 6,
+      forecastle: true,
+      forecastleLength: 0.18,
+      forecastleHeight: 2.4,
+      castleColor: '#7a2121',
+      trimColor: '#e2b83b',
+      mastCount: 3,
+      mastHeight: 34,
+      mastRake: 3,
+      sailTiers: 3,
+      sailWidth: 1.45,
+      sailBillow: 0.55,
+      sailColor: '#f4ecd8',
+      bowspritLength: 13,
+      cannonsPerSide: 11,
+      cannonSize: 1.1,
+      cannonColor: '#2c2c2c',
+      flagSymbol: 'skull',
+      flagSize: 1.4,
+    },
+  },
+  {
+    id: 'ghost',
+    name: 'Ghost Ship',
+    params: {
+      ...DEFAULT_PARAMS,
+      hullColor: '#2f3a38',
+      stripeColor: '#55706a',
+      bottomColor: '#1d2423',
+      deckColor: '#4c5654',
+      castleColor: '#27302e',
+      trimColor: '#8fd6b8',
+      sailColor: '#a9d8c6',
+      mastColor: '#202826',
+      cannonColor: '#3c4744',
+      flagColor: '#0f1514',
+      flagSymbolColor: '#8fd6b8',
+      flagSymbol: 'hourglass',
+      sailBillow: 0.85,
+      mastRake: 9,
+    },
+  },
+];
+
+export function presetParams(preset: Preset, keepScene: ShipParams): ShipParams {
+  const merged = sanitizeParams({ ...DEFAULT_PARAMS, ...preset.params });
+  // Presets describe ships, not how you print or view them.
+  return {
+    ...merged,
+    printLength: keepScene.printLength,
+    minThickness: keepScene.minThickness,
+    waterlineModel: keepScene.waterlineModel,
+    stand: keepScene.stand,
+    showWater: keepScene.showWater,
+    animateSea: keepScene.animateSea,
+    rigging: keepScene.rigging,
+  };
+}
+
+/** Hand-picked palettes so random ships look intentional rather than clownish. */
+const PALETTES: Partial<ShipParams>[] = [
+  { hullColor: '#5a3a22', stripeColor: '#d9a441', bottomColor: '#7a2e1f', deckColor: '#a8794a', castleColor: '#45291a', trimColor: '#d4af37', sailColor: '#efe6cf', mastColor: '#3b2616' },
+  { hullColor: '#1c1c1f', stripeColor: '#9e2a2b', bottomColor: '#d8cfb8', deckColor: '#b08a5a', castleColor: '#2a1f1a', trimColor: '#c9a227', sailColor: '#e9dfc7', mastColor: '#2b2118' },
+  { hullColor: '#20324d', stripeColor: '#e0c068', bottomColor: '#a33a2a', deckColor: '#b9895a', castleColor: '#1a2638', trimColor: '#e0c068', sailColor: '#f6f1e3', mastColor: '#3a2a1c' },
+  { hullColor: '#6b3f22', stripeColor: '#2e4a7d', bottomColor: '#d8cfb8', deckColor: '#b9895a', castleColor: '#7a2121', trimColor: '#e2b83b', sailColor: '#f4ecd8', mastColor: '#3b2616' },
+  { hullColor: '#2f3a38', stripeColor: '#55706a', bottomColor: '#1d2423', deckColor: '#4c5654', castleColor: '#27302e', trimColor: '#8fd6b8', sailColor: '#a9d8c6', mastColor: '#202826' },
+  { hullColor: '#7b1e1e', stripeColor: '#141414', bottomColor: '#141414', deckColor: '#a8794a', castleColor: '#141414', trimColor: '#d4af37', sailColor: '#1d1d1d', mastColor: '#1a1a1a' },
+];
+
+const FLAG_COLORS = [
+  { flagColor: '#111111', flagSymbolColor: '#f2f2f2' },
+  { flagColor: '#8b1a1a', flagSymbolColor: '#111111' },
+  { flagColor: '#111111', flagSymbolColor: '#d4af37' },
+];
+
+/** Random ship. Shape keys are uniform in range; colors come from curated palettes. */
+export function randomParams(current: ShipParams, rnd: () => number = Math.random): ShipParams {
+  const raw: Record<string, unknown> = { ...current };
+  const skip = new Set<string>(['printLength', 'minThickness', 'waterlineModel', 'stand', 'showWater', 'animateSea', 'rigging']);
+  for (const c of ALL_CONTROLS) {
+    if (skip.has(c.key)) continue;
+    if (c.type === 'range') {
+      // Bias towards the middle of the range: average of two samples.
+      const t = (rnd() + rnd()) / 2;
+      raw[c.key] = c.min + t * (c.max - c.min);
+    } else if (c.type === 'toggle') {
+      raw[c.key] = rnd() < 0.7;
+    } else if (c.type === 'select') {
+      raw[c.key] = c.options[Math.floor(rnd() * c.options.length)].value;
+    }
+  }
+  // A ship without sails is a sad ship.
+  raw.mastCount = 1 + Math.floor(rnd() * 3);
+  raw.sailTiers = 1 + Math.floor(rnd() * 3);
+  Object.assign(raw, PALETTES[Math.floor(rnd() * PALETTES.length)]);
+  Object.assign(raw, FLAG_COLORS[Math.floor(rnd() * FLAG_COLORS.length)]);
+  return sanitizeParams(raw, current);
+}
