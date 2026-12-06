@@ -126,6 +126,28 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 .control-color, .control-toggle { display: flex; justify-content: space-between; align-items: center; }
 .swatch { display: flex; align-items: center; gap: 8px; }
 .swatch code { color: var(--muted); font-size: 0.8rem; }
+
+/* Filament mode: each colour row picks one of the printer's filaments. */
+.filament-strip { display: flex; gap: 5px; }
+.filament-strip[hidden], .swatch[hidden] { display: none; }
+.filament-chip {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: transparent;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.45;
+}
+.filament-chip:hover { opacity: 0.85; }
+.filament-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* The filament this colour prints in: a ring; a dashed ring when chosen automatically. */
+.filament-chip[aria-checked='true'] { opacity: 1; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--gold-2); }
+.filament-chip[data-state='auto'] { outline: 2px dashed var(--gold-2); outline-offset: 2px; box-shadow: none; }
 input[type='color'] {
   width: 34px;
   height: 24px;
@@ -196,7 +218,8 @@ input[type='color']::-webkit-color-swatch { border: none; border-radius: 4px; }
 button.primary { background: var(--gold); border-color: var(--gold); color: #1b1406; font-weight: 700; }
 button.primary:hover { background: var(--gold-2); }
 .file-links { display: flex; gap: 14px; margin-top: 10px; align-items: baseline; }
-.version { margin-left: auto; color: var(--muted); font-size: 11px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.file-links button { white-space: nowrap; }
+.version { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 11px; opacity: 0.75; font-variant-numeric: tabular-nums; }
 button.link { background: none; border: none; padding: 0; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 button.link:hover { color: var(--gold-2); }
 

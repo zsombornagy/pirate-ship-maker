@@ -292,12 +292,17 @@ export function addOrnateStern(k: PartKit) {
   for (const sx of [-1, 1]) {
     const r0 = 0.55 * s;
     const c = new THREE.Vector3(sx * r0, st.railY + r0 * 0.85, zc);
-    const pts = sampleCurve((t) => {
+    const scroll = (t: number) => {
       const phi = t * 2.1 * Math.PI;
       const rr = r0 * Math.exp(-0.17 * phi);
       return new THREE.Vector3(c.x - sx * rr * Math.cos(phi), c.y + rr * Math.sin(phi), c.z);
-    }, 36);
-    k.add(tube(pts, pts.map((_, i) => r(0.13 * s - 0.06 * s * (i / 36))), 10), trim, 'stern-crest', undefined, p.trimColor);
+    };
+    // On small prints the tube is thick next to the curl: space the rings by
+    // its thickness, or they crowd the inside of the curl and fold over.
+    const length = sampleCurve(scroll, 64).reduce((sum, q, i, all) => (i ? sum + q.distanceTo(all[i - 1]) : 0), 0);
+    const n = THREE.MathUtils.clamp(Math.round(length / (0.8 * r(0.1 * s))), 8, 36);
+    const pts = sampleCurve(scroll, n);
+    k.add(tube(pts, pts.map((_, i) => r(0.13 * s - 0.06 * s * (i / n))), 10), trim, 'stern-crest', undefined, p.trimColor);
   }
   const finialBase = new THREE.Vector3(0, st.railY - 0.1, zc);
   const finialTop = finialBase.clone().add(new THREE.Vector3(0, 1.5 * s, 0));

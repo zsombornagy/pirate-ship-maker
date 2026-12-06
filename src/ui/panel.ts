@@ -5,6 +5,7 @@ import {
   type ParamKey,
   type ShipParams,
 } from '../params';
+import { formatPicks, parsePicks, planFilaments, type FilamentPlan } from '../ship/filaments';
 
 export type ChangeHandler = (key: ParamKey, value: ShipParams[ParamKey], commit: boolean) => void;
 
@@ -12,6 +13,8 @@ interface Binding {
   control: Control;
   row: HTMLElement;
   set(value: unknown): void;
+  /** Colour rows: show the filament choice instead of the picker (plan is null outside filament mode). */
+  setPlan?(plan: FilamentPlan | null, p: ShipParams): void;
 }
 
 /**
@@ -45,9 +48,11 @@ export class Panel {
   }
 
   setParams(p: ShipParams): void {
+    const plan = planFilaments(p);
     for (const b of this.bindings) {
       b.set(p[b.control.key]);
       b.row.hidden = b.control.visibleIf ? !b.control.visibleIf(p) : false;
+      b.setPlan?.(plan, p);
     }
   }
 
@@ -114,13 +119,53 @@ export class Panel {
         const swatch = document.createElement('div');
         swatch.className = 'swatch';
         swatch.append(hex, input);
-        row.append(label, swatch);
+        // In filament mode the row shows which filament this colour prints in.
+        const strip = document.createElement('div');
+        strip.className = 'filament-strip';
+        strip.setAttribute('role', 'radiogroup');
+        strip.setAttribute('aria-label', `${c.label} filament`);
+        strip.hidden = true;
+        row.append(label, swatch, strip);
         return {
           control: c,
           row,
           set: (v) => {
             input.value = v as string;
             hex.textContent = v as string;
+          },
+          setPlan: (plan, p) => {
+            const slot = plan?.slot[c.key];
+            const isShipColor = plan !== null && !c.key.startsWith('filament');
+            swatch.hidden = isShipColor;
+            strip.hidden = slot === undefined;
+            if (isShipColor && slot === undefined) row.hidden = true; // not printed (e.g. sail emblem)
+            if (!plan || slot === undefined) return;
+            const picked = !!plan.picked[c.key];
+            strip.replaceChildren(
+              ...plan.palette.map((color, i) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'filament-chip';
+                btn.style.setProperty('--chip', color);
+                btn.textContent = String(i + 1);
+                btn.setAttribute('role', 'radio');
+                btn.setAttribute('aria-checked', String(i === slot));
+                if (i === slot) btn.dataset.state = picked ? 'picked' : 'auto';
+                btn.title =
+                  i === slot
+                    ? picked
+                      ? `Filament ${i + 1} (your choice). Click again for automatic.`
+                      : `Filament ${i + 1} (chosen automatically). Click to keep it.`
+                    : `Print ${c.label.toLowerCase()} with filament ${i + 1}`;
+                btn.addEventListener('click', () => {
+                  const picks = parsePicks(p.filamentPicks);
+                  if (i === slot && picked) delete picks[c.key];
+                  else picks[c.key] = i + 1;
+                  this.onChange('filamentPicks', formatPicks(picks) as never, true);
+                });
+                return btn;
+              }),
+            );
           },
         };
       }

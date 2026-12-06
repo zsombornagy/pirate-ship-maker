@@ -100,6 +100,12 @@ export interface ShipParams {
   filament6: string;
   filament7: string;
   filament8: string;
+  /**
+   * Filaments picked by hand for some of the ship's colours, as
+   * "hullColor:2,sailColor:3" (1-based slots). Colours not listed are planned
+   * automatically. Not a control of its own: the colour rows edit it.
+   */
+  filamentPicks: string;
 
   // Scene (not part of the model, but nice to persist)
   showWater: boolean;
@@ -227,12 +233,15 @@ export const DEFAULT_PARAMS: ShipParams = {
   filament6: '#c8a06a',
   filament7: '#2f5d9e',
   filament8: '#8c8c8c',
+  filamentPicks: '',
 
   showWater: true,
   animateSea: true,
 };
 
 const hasMasts = (p: ShipParams) => p.mastCount > 0;
+/** Painted symbols (flag, sail emblems) don't print, so they're hidden while matching printer filaments. */
+const painted = (p: ShipParams) => !p.limitFilaments;
 
 /** The printer's filament colour slots, in order. */
 export const FILAMENT_KEYS = [
@@ -293,8 +302,8 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       { key: 'sailBillow', label: 'Sail billow', type: 'range', min: 0, max: 1, step: 0.01, visibleIf: hasMasts },
       { key: 'sailWear', label: 'Sail wear', type: 'range', min: 0, max: 1, step: 0.01, hint: 'Ragged, torn hems and weathered cloth.', visibleIf: hasMasts },
       { key: 'sailColor', label: 'Sails', type: 'color', visibleIf: hasMasts },
-      { key: 'sailEmblem', label: 'Sail emblem (flag symbol)', type: 'toggle', visibleIf: hasMasts },
-      { key: 'emblemColor', label: 'Emblem', type: 'color', visibleIf: (p) => hasMasts(p) && p.sailEmblem },
+      { key: 'sailEmblem', label: 'Sail emblem (flag symbol)', type: 'toggle', visibleIf: (p) => hasMasts(p) && painted(p) },
+      { key: 'emblemColor', label: 'Emblem', type: 'color', visibleIf: (p) => hasMasts(p) && p.sailEmblem && painted(p) },
       { key: 'mastColor', label: 'Masts & spars', type: 'color' },
       { key: 'crowsNest', label: "Crow's nest", type: 'toggle', visibleIf: hasMasts },
       { key: 'bowsprit', label: 'Bowsprit', type: 'toggle' },
@@ -327,11 +336,11 @@ export const CONTROL_SECTIONS: ControlSection[] = [
           { value: 'hourglass', label: 'Hourglass' },
           { value: 'plain', label: 'Plain' },
         ],
-        visibleIf: (p) => p.flag,
+        visibleIf: (p) => p.flag && painted(p),
       },
       { key: 'flagSize', label: 'Flag size', type: 'range', min: 0.5, max: 2, step: 0.05, visibleIf: (p) => p.flag },
       { key: 'flagColor', label: 'Flag', type: 'color', visibleIf: (p) => p.flag },
-      { key: 'flagSymbolColor', label: 'Symbol', type: 'color', visibleIf: (p) => p.flag && p.flagSymbol !== 'plain' },
+      { key: 'flagSymbolColor', label: 'Symbol', type: 'color', visibleIf: (p) => p.flag && p.flagSymbol !== 'plain' && painted(p) },
       { key: 'lanterns', label: 'Stern lanterns', type: 'toggle' },
       { key: 'rigging', label: 'Rigging lines (preview only)', type: 'toggle' },
     ],
@@ -436,6 +445,16 @@ export function sanitizeParams(raw: unknown, base: ShipParams = DEFAULT_PARAMS):
         if (typeof v === 'string' && c.options.some((o) => o.value === v)) target[c.key] = v;
         break;
     }
+  }
+  if (typeof input.filamentPicks === 'string') {
+    const colorKeys = new Set(ALL_CONTROLS.filter((c) => c.type === 'color').map((c) => c.key as string));
+    out.filamentPicks = input.filamentPicks
+      .split(',')
+      .filter((item) => {
+        const [key, slot] = item.split(':');
+        return colorKeys.has(key) && /^[1-8]$/.test(slot ?? '');
+      })
+      .join(',');
   }
   return out;
 }

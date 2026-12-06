@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ShipParams } from '../params';
 import { boxAt, cylinderBetween, lerp, thickSurface, prism, offsetConvex } from './geometry';
-import { filamentPalette, snapParamColors, snapSceneColors } from './filaments';
+import { planFilaments, snapParamColors, snapSceneColors } from './filaments';
 import { colorHull, HullShape, type HullRegion, type Socket } from './hull';
 import { makeFlagTexture, makeSailTexture } from './flagTexture';
 import { addAnchor, addBalustrades, addDeckClutter, addFigurehead, addOrnateStern, addTaffrail, addWales, type PartKit } from './details';
@@ -67,8 +67,8 @@ function pegOutline(w: number, l: number): THREE.Vector2[] {
 export function buildShip(params: ShipParams): BuiltShip {
   // With a filament palette, the ship is built in the printer's colours, and
   // shows only what prints: the sail emblems and flag symbol are just paint.
-  const filaments = filamentPalette(params);
-  const p: ShipParams = filaments ? { ...snapParamColors(params, filaments), sailEmblem: false, flagSymbol: 'plain' } : params;
+  const plan = planFilaments(params);
+  const p: ShipParams = plan ? { ...snapParamColors(params, plan), sailEmblem: false, flagSymbol: 'plain' } : params;
   const group = new THREE.Group();
   group.name = 'ship';
   const disposables: { dispose(): void }[] = [];
@@ -617,7 +617,7 @@ export function buildShip(params: ShipParams): BuiltShip {
     disposables.push(g, lm);
   }
 
-  if (filaments) snapSceneColors(group, filaments);
+  if (plan) snapSceneColors(group, plan);
   group.updateMatrixWorld(true);
 
   return {

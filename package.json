@@ -1,7 +1,7 @@
 {
   "name": "pirate-ship-maker",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Design a pirate ship from parametric modules in the browser, preview it in 3D, and export a printable STL / 3MF / GLB.",
   "type": "module",
   "scripts": {

@@ -237,5 +237,7 @@ export function randomParams(current: ShipParams, rnd: () => number = Math.rando
   raw.sailTiers = 1 + Math.floor(rnd() * 3);
   Object.assign(raw, PALETTES[Math.floor(rnd() * PALETTES.length)]);
   Object.assign(raw, FLAG_COLORS[Math.floor(rnd() * FLAG_COLORS.length)]);
+  // A new ship gets a fresh filament plan; hand-picked filaments belonged to the old one.
+  raw.filamentPicks = '';
   return sanitizeParams(raw, current);
 }

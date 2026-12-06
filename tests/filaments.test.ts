@@ -9,7 +9,8 @@ import { isWatertight } from '../src/ship/geometry';
 import { layoutKit } from '../src/export/kit';
 import { collectPrintModel, printScale, type PrintPart } from '../src/export/collect';
 import { to3MF } from '../src/export/threemf';
-import { filamentPalette, nearestFilament } from '../src/ship/filaments';
+import { filamentPalette, nearestFilament, planFilaments } from '../src/ship/filaments';
+import { decodeShip, encodeShip } from '../src/state';
 
 /** Weld a triangle soup the way the 3MF writer does (0.0001 mm), so watertightness can be checked. */
 function weld(positions: Float32Array): THREE.BufferGeometry {
@@ -84,7 +85,7 @@ describe('printer filaments', () => {
       // The preview shows the same colours: every printable material is a filament.
       ship.group.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if ((o as THREE.Mesh).isMesh && o.userData.printable !== false && m && !m.map) {
+        if ((o as THREE.Mesh).isMesh && o.userData.printable !== false && m && !m.vertexColors) {
           expect(colors).toContain(`#${m.color.getHexString()}`);
         }
       });
@@ -99,6 +100,78 @@ describe('printer filaments', () => {
       expect(next.filamentCount).toBe(2);
       expect(next.filament1).toBe('#123456');
     }
+  });
+});
+
+describe('filament planning', () => {
+  // A palette where closest-match alone used only grey and brown.
+  const MIXED = ['#ff9300', '#919191', '#00f900', '#aa7942'];
+
+  it('spreads the ship over the filaments instead of piling it onto two', () => {
+    const plan = planFilaments(withFilaments({}, MIXED))!;
+    const at = (k: keyof ShipParams) => MIXED[plan.slot[k]!];
+    expect(at('hullColor')).toBe('#aa7942'); // wood stays brown
+    expect(at('sailColor')).toBe('#919191'); // cream sails go to the lightest neutral
+    expect(at('trimColor')).toBe('#ff9300'); // gold trim gets its own filament
+    expect(new Set(Object.values(plan.slot)).size).toBeGreaterThanOrEqual(3);
+    // Bright green suits nothing on a wooden ship, so it isn't forced onto anything.
+    expect(Object.values(plan.slot)).not.toContain(2);
+  });
+
+  it('keeps contrast: very different colours avoid sharing a filament when another fits', () => {
+    const plan = planFilaments(withFilaments({}, FOUR))!;
+    const at = (k: keyof ShipParams) => FOUR[plan.slot[k]!];
+    expect(at('hullColor')).toBe('#8b5a2b');
+    expect(at('sailColor')).toBe('#f1ead8');
+    expect(at('cannonColor')).toBe('#1f1b18');
+    expect(at('trimColor')).toBe('#d4a62a');
+  });
+
+  it('obeys filaments picked by hand, and plans the rest around them', () => {
+    const plan = planFilaments(withFilaments({ filamentPicks: 'hullColor:3,flagColor:3' }, MIXED))!;
+    expect(plan.slot.hullColor).toBe(2);
+    expect(plan.picked.hullColor).toBe(true);
+    expect(plan.picked.sailColor).toBe(false);
+    // A pick beyond the number of filaments falls back to automatic.
+    const fewer = planFilaments(withFilaments({ filamentPicks: 'hullColor:4' }, MIXED.slice(0, 2)))!;
+    expect(fewer.slot.hullColor).toBeLessThan(2);
+    expect(fewer.picked.hullColor).toBe(false);
+  });
+
+  it('builds the picked filament into the preview and the export', () => {
+    const ship = buildShip(withFilaments({ filamentPicks: 'sailColor:3' }, MIXED));
+    const sail = ship.group.getObjectByName('sail') as THREE.Mesh;
+    expect(`#${(sail.material as THREE.MeshStandardMaterial).color.getHexString()}`).toBe('#00f900');
+    const model = collectPrintModel(ship.group, 200, undefined, { splitColors: true });
+    expect(model.parts.find((part) => part.name === 'sail')!.triColors[0]).toBe('#00f900');
+    ship.dispose();
+  });
+
+  it('previews flat: no textures, no shine, one shade per filament on the hull', () => {
+    const ship = buildShip(withFilaments());
+    ship.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!(o as THREE.Mesh).isMesh || !m?.isMeshStandardMaterial) return;
+      expect(m.map).toBeNull();
+      expect(m.metalness).toBe(0);
+      expect(m.emissive.getHex()).toBe(0);
+    });
+    const hull = (ship.group.getObjectByName('hull') as THREE.Mesh).geometry;
+    expect(Array.from(hull.getAttribute('color').array)).toEqual(Array.from(hull.getAttribute('baseColor').array));
+    ship.dispose();
+  });
+
+  it('keeps hand-picked filaments in share links and drops junk', () => {
+    const p = withFilaments({ filamentPicks: 'hullColor:2,sailColor:3' });
+    expect(decodeShip(encodeShip(p))!.filamentPicks).toBe('hullColor:2,sailColor:3');
+    const junk = decodeShip(encodeShip({ ...p, filamentPicks: 'hullColor:9,length:2,sailColor:1,<b>:2' }))!;
+    expect(junk.filamentPicks).toBe('sailColor:1');
+  });
+
+  it('starts fresh on a new ship', () => {
+    const p = withFilaments({ filamentPicks: 'hullColor:2' });
+    expect(randomParams(p, mulberry32(1)).filamentPicks).toBe('');
+    expect(presetParams(PRESETS[2], p).filamentPicks).toBe('');
   });
 });
 
@@ -203,6 +276,18 @@ describe('3MF for multi-filament printing', () => {
     expect(slots).toEqual([...slots].sort());
     expect(xml).not.toContain('p1='); // no per-triangle colours left: every part is one colour
     ship.dispose();
+  });
+});
+
+describe('small prints', () => {
+  it('every exported part stays closed at the 3MF weld, down to 60 mm', () => {
+    for (const printLength of [60, 100]) {
+      const ship = buildShip({ ...DEFAULT_PARAMS, printLength, printKit: true, waterlineModel: true });
+      for (const part of collectPrintModel(layoutKit(ship), printLength, printScale(ship.group, printLength), { splitColors: true }).parts) {
+        expect(isWatertight(weld(part.positions)).badEdges, `${part.name} at ${printLength} mm`).toBe(0);
+      }
+      ship.dispose();
+    }
   });
 });
 
