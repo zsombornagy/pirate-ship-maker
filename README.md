@@ -23,11 +23,12 @@ Every part of the ship is generated from parameters, including the hull, castles
 - **More than 60 controls.** Hull length, beam, draft, freeboard, bow sharpness, stern fullness, sheer, keel rocker, overhangs, tumblehome, sail billow, mast rake and more.
 - **Color pickers** for every surface. The hull is painted by region: below the waterline, the gun stripe, castle walls, deck and gilded trim.
 - **Jolly Roger.** Choose a skull and crossbones, crossed cutlasses, or a winged hourglass. Each symbol is drawn with canvas paths, so there are no image assets.
-- **Presets and randomizer.** Start from a Brigantine, Classic, Sloop, Galleon or Ghost Ship, or roll a random ship. Random ships take their colors from curated palettes.
+- **Presets and randomizer.** Start from a Brigantine, Classic, Sloop, Galleon or Ghost Ship, or roll a random ship. Random ships take their colors from curated palettes, and their beam is set in proportion to their length, so they come out sturdy rather than canoe-thin.
 - **Printable exports**
   - **STL** (binary, millimeters, Z-up, resting on the bed).
-  - **3MF** with colors. Geometry is grouped into one part per color, so multi-material slicers (PrusaSlicer, Bambu Studio, OrcaSlicer) let you assign a filament to each part.
+  - **3MF** with colors: one closed part per color, so multi-material slicers (PrusaSlicer, Bambu Studio, OrcaSlicer, Elegoo Slicer) let you assign a filament to each part. The hull's color bands are split off as thin shells set into its surface, like an inlay, so each band is its own part too.
   - **GLB** for viewers, game engines and AR.
+- **Your printer's filaments.** Enter how many filaments your printer holds and their colors. Every color on the ship snaps to the closest filament (compared in CIELAB, so it matches how colors look), the preview shows the result, and the 3MF has exactly one part per filament, named and ordered by slot ("Filament 2 #1f1b18: hull, cannon, …").
 - **Print as a kit.** Masts and the jib can print as separate pieces, laid flat beside the hull. Each mast has a tapered peg with a pointed end that plugs into a matching socket cut into the deck, so it only fits one way round. A clearance slider tunes the fit for your printer, and a preview shows the print plate.
 - **Print-aware geometry.** Sails, flags, spars and bulwarks are thickened to a minimum wall thickness *at the printed scale*. Every part is a closed solid. *Waterline mode* cuts the hull flat so it sits on the print bed.
 - **Share links.** The whole design is encoded in the URL. You can also save and load designs as JSON, use undo/redo (Ctrl/⌘+Z), and take PNG screenshots.
@@ -71,6 +72,7 @@ Sails, the jib, flags and the rudder start as parametric surfaces `(u, v) → po
 - **Valid files.** The STL must have the correct size, and the 3MF must be a valid package whose triangles all reference existing vertices.
 - **Safe share links.** Links must round-trip, and untrusted input is clamped and filtered.
 - **Kit pieces fit.** The hull stays watertight with the sockets cut in, on every preset and on 30 random ships at random print sizes. Pegs are closed solids, pieces lie flat on a shared floor without overlapping, the plate prints at exactly the assembled ship's scale, and the default kit fits a 256 mm bed.
+- **One part per filament.** Splitting the hull by color gives parts that are each closed, right side out, and that together fill exactly the original hull: no gaps, no overlaps. This is checked on every preset, waterline and kit hulls, thin walls, and 25 random ships, using the same vertex weld as the 3MF writer. A color band too thin to make a shell (like the sliver below the waterline on a waterline model) is detected and left to the main body. With a filament palette, every exported and previewed color must be one of the filaments.
 - **Nothing clips or floats.** No figurehead vertex may sit behind the stem (inside the bow), across several hull shapes. Lantern posts must stand on the rail, not over the open deck.
 
 I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). Every edge in the exported 3MF pairs up exactly once in each direction, so each part is a closed solid.
@@ -81,6 +83,9 @@ I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). 
 
 - **Print as a kit** for the sturdiest masts. Printed upright, a mast is a stack of thin layers that snaps easily at the deck. Lying down, its layers run along its length. Upright masts also need supports under every yard, while flat pieces need only a few under the sail bellies. The pieces are packed so the default plate is 232 × 200 mm.
 - **Peg fit:** the default clearance of 0.15 mm gives a snug press fit on most printers. If the pegs are too tight, raise the clearance. If they wobble, lower it or add a drop of glue. The jib spans the bowsprit and the foremast, so glue it in place.
+- **Multi-color printing:** open *Printer Filaments*, switch on *Use only my printer's filaments*, and set the colors to match your printer's slots. Export the 3MF. In Elegoo Slicer, OrcaSlicer or Bambu Studio, it loads as one ship. Click the arrow next to it in the object list to see the parts, then set each part's filament (it's named after its slot). PrusaSlicer asks whether to load it as a single object with multiple parts: answer *Yes*.
+
+  ![The Printer Filaments panel with four filaments, and the ship previewed in those four colors](docs/screenshot-filaments.png)
 - **Waterline model** is the easiest print. It has a flat bottom, so the hull doesn't need supports.
 - **Full hull + display stand** gives a model-ship look, but the hull bottom needs supports.
 - Yards and the bowsprit overhang, so turn on supports (tree or organic supports work well).
@@ -111,9 +116,10 @@ src/
     details.ts       figureheads, taffrail, balustrades, stern carvings, wales, deck clutter, anchor
     random.ts        seeded noise for the handmade wobble
     flagTexture.ts   procedurally drawn flags and sailcloth
+    filaments.ts     snap every color to the printer's filaments
   scene/viewer.ts    renderer, lights, animated sea, camera
   ui/panel.ts        control panel generated from the schema
-  export/            collect (→ mm, Z-up) · kit (print plate) · stl · threemf
+  export/            collect (→ mm, Z-up, split by color) · kit (print plate) · stl · threemf
   state.ts           share links + undo/redo
 tests/               Vitest suites
 ```

@@ -304,14 +304,14 @@ export class HullShape {
     let j0 = -1, j1 = -1;
     for (let j = 0; j < rings.length; j++) if (ringZ[j] <= zLo) j0 = j;
     for (let j = rings.length - 1; j >= 0; j--) if (ringZ[j] >= zHi) j1 = j;
-    if (j0 < 0 || j1 < 0 || j1 <= j0) throw new Error('mast socket does not fit on the deck');
+    if (j0 < 0 || j1 < 0 || j1 <= j0) throw new Error('mast socket does not fit on the deck (lengthwise)');
     // Deck vertices run from starboard (+x) at kd0 to port (-x) at kd1 + 1.
     const xMin = (k: number) => Math.min(...rings.slice(j0, j1 + 1).map((r) => r[k].x));
     const xMax = (k: number) => Math.max(...rings.slice(j0, j1 + 1).map((r) => r[k].x));
     let kA = -1, kB = -1;
     for (let k = kd0; k <= kd1 + 1; k++) if (xMin(k) >= xHi) kA = k;
     for (let k = kd1 + 1; k >= kd0; k--) if (xMax(k) <= xLo) kB = k;
-    if (kA < 0 || kB < 0 || kB <= kA) throw new Error('mast socket does not fit on the deck');
+    if (kA < 0 || kB < 0 || kB <= kA) throw new Error('mast socket does not fit on the deck (crosswise)');
     for (let j = j0; j < j1; j++) for (let k = kA; k < kB; k++) cut.add(j * n + k);
 
     // Outer contour of the block, as vertex ids.
@@ -500,8 +500,10 @@ export function colorHull(
   const base = new Float32Array(count * 3);
   const shaded = new THREE.Color();
   for (let tri = 0; tri < count / 3; tri++) {
-    const c = colors[solid.regions[tri]];
-    shaded.copy(c).multiplyScalar(solid.shades[tri]);
+    const region = solid.regions[tri];
+    const c = colors[region];
+    // The inside of the bulwarks is in shadow: darker on screen, same filament in print.
+    shaded.copy(c).multiplyScalar(solid.shades[tri] * (region === 'inner' ? 0.8 : 1));
     for (let v = 0; v < 3; v++) {
       col.set([shaded.r, shaded.g, shaded.b], (tri * 3 + v) * 3);
       base.set([c.r, c.g, c.b], (tri * 3 + v) * 3);

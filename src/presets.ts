@@ -1,4 +1,4 @@
-import { ALL_CONTROLS, DEFAULT_PARAMS, sanitizeParams, type ShipParams } from './params';
+import { ALL_CONTROLS, DEFAULT_PARAMS, FILAMENT_SETTING_KEYS, sanitizeParams, type ShipParams } from './params';
 
 export interface Preset {
   id: string;
@@ -185,6 +185,7 @@ export function presetParams(preset: Preset, keepScene: ShipParams): ShipParams 
     printKit: keepScene.printKit,
     pegClearance: keepScene.pegClearance,
     showKitLayout: keepScene.showKitLayout,
+    ...Object.fromEntries(FILAMENT_SETTING_KEYS.map((k) => [k, keepScene[k]])),
     showWater: keepScene.showWater,
     animateSea: keepScene.animateSea,
     rigging: keepScene.rigging,
@@ -210,7 +211,7 @@ const FLAG_COLORS = [
 /** Random ship. Shape keys are uniform in range; colors come from curated palettes. */
 export function randomParams(current: ShipParams, rnd: () => number = Math.random): ShipParams {
   const raw: Record<string, unknown> = { ...current };
-  const skip = new Set<string>(['printLength', 'minThickness', 'waterlineModel', 'stand', 'printKit', 'pegClearance', 'showKitLayout', 'showWater', 'animateSea', 'rigging']);
+  const skip = new Set<string>(['printLength', 'minThickness', 'waterlineModel', 'stand', 'printKit', 'pegClearance', 'showKitLayout', ...FILAMENT_SETTING_KEYS, 'showWater', 'animateSea', 'rigging']);
   for (const c of ALL_CONTROLS) {
     if (skip.has(c.key)) continue;
     if (c.type === 'range') {
@@ -223,6 +224,14 @@ export function randomParams(current: ShipParams, rnd: () => number = Math.rando
       raw[c.key] = c.options[Math.floor(rnd() * c.options.length)].value;
     }
   }
+  // Width follows length: picked on its own, long ships came out as thin as canoes.
+  // Beam is 30–42% of the hull's overall length (the default ship is about 23%).
+  const maxBeam = 18;
+  const ratio = 0.3 + 0.12 * rnd();
+  const overall = (raw.length as number) + (raw.bowRake as number) + (raw.sternRake as number);
+  raw.beam = Math.min(maxBeam, ratio * overall);
+  // A very long hull would need more beam than the slider allows: shorten it instead.
+  if (raw.beam === maxBeam) raw.length = Math.max(14, maxBeam / ratio - (raw.bowRake as number) - (raw.sternRake as number));
   // A ship without sails is a sad ship.
   raw.mastCount = 1 + Math.floor(rnd() * 3);
   raw.sailTiers = 1 + Math.floor(rnd() * 3);

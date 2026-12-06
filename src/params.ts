@@ -90,6 +90,16 @@ export interface ShipParams {
   printKit: boolean;
   pegClearance: number;
   showKitLayout: boolean;
+  limitFilaments: boolean;
+  filamentCount: number;
+  filament1: string;
+  filament2: string;
+  filament3: string;
+  filament4: string;
+  filament5: string;
+  filament6: string;
+  filament7: string;
+  filament8: string;
 
   // Scene (not part of the model, but nice to persist)
   showWater: boolean;
@@ -207,12 +217,30 @@ export const DEFAULT_PARAMS: ShipParams = {
   printKit: false,
   pegClearance: 0.15,
   showKitLayout: false,
+  limitFilaments: false,
+  filamentCount: 4,
+  filament1: '#8b5a2b',
+  filament2: '#1f1b18',
+  filament3: '#f1ead8',
+  filament4: '#d4a62a',
+  filament5: '#a32a1f',
+  filament6: '#c8a06a',
+  filament7: '#2f5d9e',
+  filament8: '#8c8c8c',
 
   showWater: true,
   animateSea: true,
 };
 
 const hasMasts = (p: ShipParams) => p.mastCount > 0;
+
+/** The printer's filament colour slots, in order. */
+export const FILAMENT_KEYS = [
+  'filament1', 'filament2', 'filament3', 'filament4', 'filament5', 'filament6', 'filament7', 'filament8',
+] as const satisfies readonly ParamKey[];
+export const MAX_FILAMENTS = FILAMENT_KEYS.length;
+/** Describe the printer, not the ship: presets and randomize leave them alone. */
+export const FILAMENT_SETTING_KEYS = ['limitFilaments', 'filamentCount', ...FILAMENT_KEYS] as const satisfies readonly ParamKey[];
 
 export const CONTROL_SECTIONS: ControlSection[] = [
   {
@@ -221,7 +249,7 @@ export const CONTROL_SECTIONS: ControlSection[] = [
     open: true,
     controls: [
       { key: 'length', label: 'Length', type: 'range', min: 14, max: 50, step: 0.5, unit: 'm' },
-      { key: 'beam', label: 'Beam (width)', type: 'range', min: 3.5, max: 14, step: 0.1, unit: 'm' },
+      { key: 'beam', label: 'Beam (width)', type: 'range', min: 3.5, max: 18, step: 0.1, unit: 'm' },
       { key: 'draft', label: 'Draft (below water)', type: 'range', min: 1, max: 6, step: 0.1, unit: 'm' },
       { key: 'freeboard', label: 'Freeboard (above water)', type: 'range', min: 0.8, max: 5, step: 0.1, unit: 'm' },
       { key: 'bowSharpness', label: 'Bow sharpness', type: 'range', min: 0, max: 1, step: 0.01 },
@@ -343,6 +371,22 @@ export const CONTROL_SECTIONS: ControlSection[] = [
       { key: 'printKit', label: 'Print as a kit (masts separate)', type: 'toggle', hint: 'Masts (and the jib) print lying flat next to the hull, then plug into keyed sockets in the deck. Stronger masts, far fewer supports.', visibleIf: hasMasts },
       { key: 'pegClearance', label: 'Peg clearance', type: 'range', min: 0, max: 0.5, step: 0.05, unit: 'mm', hint: 'Gap on each side of a peg in its socket. Raise it if pegs are too tight, lower it if they wobble.', visibleIf: (p) => hasMasts(p) && p.printKit },
       { key: 'showKitLayout', label: 'Preview the print layout', type: 'toggle', visibleIf: (p) => hasMasts(p) && p.printKit },
+    ],
+  },
+  {
+    id: 'filaments',
+    title: 'Printer Filaments',
+    controls: [
+      {
+        key: 'limitFilaments',
+        label: "Use only my printer's filaments",
+        type: 'toggle',
+        hint: 'Every colour becomes the closest filament you have. The preview shows the result, and the 3MF has one part per filament, ready to assign in the slicer.',
+      },
+      { key: 'filamentCount', label: 'Number of filaments', type: 'range', min: 1, max: MAX_FILAMENTS, step: 1, visibleIf: (p) => p.limitFilaments },
+      ...FILAMENT_KEYS.map(
+        (key, i): Control => ({ key, label: `Filament ${i + 1}`, type: 'color', visibleIf: (p) => p.limitFilaments && p.filamentCount > i }),
+      ),
     ],
   },
   {

@@ -104,9 +104,8 @@ function copyTree(src: THREE.Object3D): THREE.Object3D {
   copy.scale.copy(src.scale);
   copy.castShadow = src.castShadow;
   copy.receiveShadow = src.receiveShadow;
-  // Skip the heavy `solid` reference; keep print colours and kit tags.
-  const { solid: _solid, ...userData } = src.userData;
-  copy.userData = userData;
+  // Keep print colours, kit tags and the hull's solid (the 3MF splits it by colour).
+  copy.userData = { ...src.userData };
   for (const child of src.children) {
     if (child.userData.printable !== false) copy.add(copyTree(child));
   }

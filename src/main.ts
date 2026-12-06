@@ -11,6 +11,7 @@ import { collectPrintModel, printScale } from './export/collect';
 import { layoutKit } from './export/kit';
 import { toBinarySTL } from './export/stl';
 import { to3MF } from './export/threemf';
+import { filamentPalette } from './ship/filaments';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -166,11 +167,11 @@ $('#screenshot').addEventListener('click', async () => {
 });
 
 // ------------------------------------------------------------------ export
-function printModel() {
+function printModel(splitColors = false) {
   if (!ship) throw new Error('No ship yet');
   // A kit plate prints at exactly the scale the assembled ship would have.
-  if (kitPlate) return collectPrintModel(kitPlate, params.printLength, printScale(ship.group, params.printLength));
-  return collectPrintModel(ship.group, params.printLength);
+  if (kitPlate) return collectPrintModel(kitPlate, params.printLength, printScale(ship.group, params.printLength), { splitColors });
+  return collectPrintModel(ship.group, params.printLength, undefined, { splitColors });
 }
 
 $('#export-stl').addEventListener('click', () => {
@@ -180,10 +181,15 @@ $('#export-stl').addEventListener('click', () => {
 });
 
 $('#export-3mf').addEventListener('click', () => {
-  const model = printModel();
-  const bytes = to3MF(model);
+  // One closed part per colour, so each can be given its own filament.
+  const model = printModel(true);
+  const bytes = to3MF(model, { filaments: filamentPalette(params) });
   download(new Blob([bytes as BlobPart], { type: 'model/3mf' }), 'pirate-ship.3mf');
-  toast('3MF saved with colours. Parts are grouped by colour for multi-material printing.');
+  toast(
+    params.limitFilaments
+      ? '3MF saved: one part per filament. In the slicer, expand the ship in the object list and set each part\'s filament.'
+      : '3MF saved: one part per colour. Tip: set your printer\'s filaments (Printer Filaments) to get one part per filament.',
+  );
 });
 
 $('#export-glb').addEventListener('click', async () => {

@@ -4,10 +4,11 @@ import type { PrintModel } from './collect';
 /**
  * 3MF export (3D Manufacturing Format).
  *
- * Geometry is grouped into one object per colour (the hull, which carries its
- * own per-triangle colours, is its own object). Everything is wrapped in a single
- * assembly object, so slicers such as PrusaSlicer, Bambu Studio and OrcaSlicer
- * load it as one model made of parts and you can assign a filament per part.
+ * Geometry is grouped into one closed part per colour (pass a model collected
+ * with `splitColors` so the hull is split too). The parts are wrapped in a
+ * single assembly object, so slicers such as PrusaSlicer, Bambu Studio,
+ * OrcaSlicer and Elegoo Slicer load one model made of parts that stay lined up,
+ * and you assign a filament to each part.
  */
 
 interface MeshObject {
@@ -23,7 +24,19 @@ interface MeshObject {
   multiColor: boolean;
 }
 
-export function to3MF(model: PrintModel, title = 'Pirate ship'): Uint8Array {
+export interface ThreeMFOptions {
+  title?: string;
+  /**
+   * The printer's filament colours, in slot order. Parts are then named and
+   * ordered by filament ("Filament 2 #c8a06a: deck, crate") so they are easy to
+   * assign in the slicer.
+   */
+  filaments?: string[] | null;
+}
+
+export function to3MF(model: PrintModel, options: ThreeMFOptions = {}): Uint8Array {
+  const title = options.title ?? 'Pirate ship';
+  const filaments = options.filaments?.map((c) => c.toLowerCase()) ?? null;
   // Group single-colour parts by colour; keep multi-colour parts on their own.
   const objects: MeshObject[] = [];
   const byColor = new Map<string, { shells: Float32Array[]; tris: number; names: Set<string> }>();
@@ -38,16 +51,22 @@ export function to3MF(model: PrintModel, title = 'Pirate ship'): Uint8Array {
     if (!g) byColor.set(color, (g = { shells: [], tris: 0, names: new Set() }));
     g.shells.push(part.positions);
     g.tris += part.triColors.length;
-    g.names.add(part.name);
+    g.names.add(part.name.replace(/ #[0-9a-f]{6}$/, '').replace(/-\d+$/, ''));
   }
-  for (const [color, g] of byColor) {
+  // Biggest part first, or in filament order when we know the filaments.
+  const groups = [...byColor].sort((a, b) =>
+    filaments ? slot(filaments, a[0]) - slot(filaments, b[0]) : b[1].tris - a[1].tris,
+  );
+  groups.forEach(([color, g], i) => {
+    const label = filaments && slot(filaments, color) < filaments.length ? `Filament ${slot(filaments, color) + 1}` : `Colour ${i + 1}`;
+    const names = [...g.names];
     objects.push({
-      name: [...g.names].slice(0, 4).join(', ') + (g.names.size > 4 ? ', …' : ''),
+      name: `${label} ${color}: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''}`,
       shells: g.shells,
       triColors: new Array(g.tris).fill(color),
       multiColor: false,
     });
-  }
+  });
 
   const palette: string[] = [];
   const paletteIndex = new Map<string, number>();
@@ -74,7 +93,12 @@ export function to3MF(model: PrintModel, title = 'Pirate ship'): Uint8Array {
 
   const materialsXml =
     `<basematerials id="${MATERIALS_ID}">` +
-    palette.map((c, i) => `<base name="color ${i + 1}" displaycolor="${c.toUpperCase()}FF"/>`).join('') +
+    palette
+      .map((c, i) => {
+        const label = filaments && slot(filaments, c) < filaments.length ? `Filament ${slot(filaments, c) + 1}` : `Colour ${i + 1}`;
+        return `<base name="${label} ${c}" displaycolor="${c.toUpperCase()}FF"/>`;
+      })
+      .join('') +
     `</basematerials>`;
 
   const xml =
@@ -103,6 +127,11 @@ export function to3MF(model: PrintModel, title = 'Pirate ship'): Uint8Array {
     },
     { level: 6 },
   );
+}
+
+function slot(filaments: string[], color: string): number {
+  const i = filaments.indexOf(color.toLowerCase());
+  return i < 0 ? filaments.length : i;
 }
 
 function meshObjectXml(id: number, obj: MeshObject, pid: number, colorId: (c: string) => number): string {

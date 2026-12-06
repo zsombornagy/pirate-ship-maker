@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ShipParams } from '../params';
 import { boxAt, cylinderBetween, lerp, thickSurface, prism, offsetConvex } from './geometry';
+import { filamentPalette, snapParamColors, snapSceneColors } from './filaments';
 import { colorHull, HullShape, type HullRegion, type Socket } from './hull';
 import { makeFlagTexture, makeSailTexture } from './flagTexture';
 import { addAnchor, addBalustrades, addDeckClutter, addFigurehead, addOrnateStern, addTaffrail, addWales, type PartKit } from './details';
@@ -63,7 +64,11 @@ function pegOutline(w: number, l: number): THREE.Vector2[] {
   ];
 }
 
-export function buildShip(p: ShipParams): BuiltShip {
+export function buildShip(params: ShipParams): BuiltShip {
+  // With a filament palette, the ship is built in the printer's colours, and
+  // shows only what prints: the sail emblems and flag symbol are just paint.
+  const filaments = filamentPalette(params);
+  const p: ShipParams = filaments ? { ...snapParamColors(params, filaments), sailEmblem: false, flagSymbol: 'plain' } : params;
   const group = new THREE.Group();
   group.name = 'ship';
   const disposables: { dispose(): void }[] = [];
@@ -102,7 +107,8 @@ export function buildShip(p: ShipParams): BuiltShip {
   };
 
   // ---------------------------------------------------------------- hull
-  const hull = new HullShape(p, Math.max(0.22, minT * 1.4));
+  const hullWall = Math.max(0.22, minT * 1.4);
+  const hull = new HullShape(p, hullWall);
   const solid = hull.buildSolid();
   const c = (hex: string) => new THREE.Color(hex);
   const regionColors: Record<HullRegion, THREE.Color> = {
@@ -111,7 +117,7 @@ export function buildShip(p: ShipParams): BuiltShip {
     stripe: c(p.stripeColor),
     castle: c(p.castleColor),
     trim: c(p.trimColor),
-    inner: c(p.hullColor).multiplyScalar(0.8),
+    inner: c(p.hullColor), // drawn a little darker (see colorHull), printed in the hull colour
     deck: c(p.deckColor),
   };
   const hullGeom = colorHull(solid, regionColors);
@@ -120,6 +126,8 @@ export function buildShip(p: ShipParams): BuiltShip {
   disposables.push(hullMesh.material as THREE.Material);
   // Keep the indexed solid around for exporters/tests that want topology.
   hullMesh.userData.solid = solid.geometry;
+  // Colour bands are split off as shells this thick for multi-filament prints (a bit over 2 layers by default).
+  hullMesh.userData.skinDepth = hullWall * 0.3;
 
   const wood = mat(p.mastColor);
   const trim = mat(p.trimColor, { metalness: 0.45, roughness: 0.45 });
@@ -332,8 +340,9 @@ export function buildShip(p: ShipParams): BuiltShip {
     let kitPeg: { outline: THREE.Vector2[]; depth: number } | null = null;
     if (p.printKit) {
       const mm = 1 / mmPerUnit;
-      // 3–8 mm wide, but never more than half the deck width there (tiny prints have narrow decks).
-      const w = Math.min(THREE.MathUtils.clamp(1.5 * rb, 3 * mm, 8 * mm), hull.innerHalfWidth(m.t, st));
+      // 3–8 mm wide, but at most about a third of the deck width there (tiny prints
+      // have narrow decks, and the socket needs solid deck on both sides).
+      const w = Math.min(THREE.MathUtils.clamp(1.5 * rb, 3 * mm, 8 * mm), 0.7 * hull.innerHalfWidth(m.t, st));
       const outline = pegOutline(w, w * 1.25);
       const floorY = p.waterlineModel ? 0 : st.keelY;
       const depth = THREE.MathUtils.clamp(0.6 * (st.deckY - floorY), 2 * mm, 8 * mm);
@@ -608,6 +617,7 @@ export function buildShip(p: ShipParams): BuiltShip {
     disposables.push(g, lm);
   }
 
+  if (filaments) snapSceneColors(group, filaments);
   group.updateMatrixWorld(true);
 
   return {
