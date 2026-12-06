@@ -263,6 +263,13 @@ window.addEventListener('hashchange', () => {
 // Handy for poking at the scene from the dev-tools console (and for automated screenshots).
 Object.assign(window, { pirateShipMaker: { viewer, getParams: () => params, setParams } });
 
+// ------------------------------------------------------------------ version
+const built = new Date(__BUILD_TIME__);
+const versionEl = $('#version');
+versionEl.textContent = `v${__APP_VERSION__} · ${__BUILD_COMMIT__}`;
+versionEl.title = `Version ${__APP_VERSION__}, commit ${__BUILD_COMMIT__}, built ${built.toLocaleString()}`;
+console.info(`Pirate Ship Maker v${__APP_VERSION__} (${__BUILD_COMMIT__}, built ${__BUILD_TIME__})`);
+
 // ------------------------------------------------------------------ go
 panel.setParams(params);
 rebuild();
