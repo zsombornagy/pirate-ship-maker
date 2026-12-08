@@ -236,16 +236,17 @@ export function addBalustrades(k: PartKit) {
     if (st.deckY - st.sheerY < 0.4) continue;
     const inner = hull.innerHalfWidth(t, st);
     const h = Math.min(1.1, p.bulwarkHeight * 0.95 + 0.2);
+    const z = hull.deckZ(t, st);
     const gap = Math.min(0.9, inner * 0.3); // opening for the ladder
     for (const side of [-1, 1]) {
       const x0 = side * (inner + 0.05), x1 = side * gap;
-      const top = (x: number) => new THREE.Vector3(x, st.deckY + h, st.z);
+      const top = (x: number) => new THREE.Vector3(x, st.deckY + h, z);
       k.add(cylinderBetween(top(x0), top(x1), r(0.09), r(0.09), 8), trim, 'balustrade', undefined, p.trimColor);
       const n = Math.max(2, Math.round(Math.abs(x1 - x0) / 0.42));
       for (let i = 0; i <= n; i++) {
         const x = lerp(x0, x1, i / n);
-        const bottom = new THREE.Vector3(x, st.deckY - 0.05, st.z);
-        const mid = new THREE.Vector3(x, st.deckY + h * 0.45, st.z);
+        const bottom = new THREE.Vector3(x, st.deckY - 0.05, z);
+        const mid = new THREE.Vector3(x, st.deckY + h * 0.45, z);
         // A simple turned baluster: slim, a bulge, slim again.
         k.add(cylinderBetween(bottom, mid, r(0.06), r(0.1), 8), wood, 'balustrade', undefined, p.mastColor);
         k.add(cylinderBetween(mid, top(x), r(0.1), r(0.05), 8), wood, 'balustrade', undefined, p.mastColor);
@@ -358,7 +359,7 @@ export function addDeckClutter(k: PartKit, keepClear: { t: number; radius: numbe
     const side = rng() < 0.5 ? -1 : 1;
     // Mostly against the bulwarks, sometimes a step further in.
     const x = side * (inner - size - 0.12 - rng() * rng() * inner * 0.6);
-    const z = st.z;
+    const z = hull.deckZ(t, st);
     if (placed.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + size + 0.08)) continue;
     placed.push({ x, z, r: size });
     made++;
@@ -430,7 +431,7 @@ export function addAnchor(k: PartKit) {
   // A waterline model is cut flat at y = 0; an anchor dangling below that can't be printed.
   if (p.waterlineModel && yCrown < 0.1) return;
   const xs = Math.max(hull.xAt(t, yTop, st), hull.xAt(t, yCrown, st)) + 0.35 * (A / 2);
-  const z = st.z;
+  const z = hull.deckZ(t, st);
   const iron = k.mat(p.cannonColor, { metalness: 0.6, roughness: 0.45 });
   const r = (v: number) => Math.max(v, minT / 2);
   const add = (g: THREE.BufferGeometry, name = 'anchor') => k.add(g, iron, name, undefined, p.cannonColor);

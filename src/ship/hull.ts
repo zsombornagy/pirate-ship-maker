@@ -184,6 +184,28 @@ export class HullShape {
     return st.z + this.p.bowRake * bowW * s ** 1.5 - this.p.sternRake * sternW * s ** 1.2;
   }
 
+  /**
+   * Where the deck at station t actually is, lengthwise. Near the ends the hull
+   * rakes, so the deck ring sits fore/aft of st.z: anything standing on the
+   * deck at st.z would hover over a lower part of the sheer.
+   */
+  deckZ(t: number, st: Station = this.station(t)): number {
+    return this.zAt(t, st.deckY, st);
+  }
+
+  /** Deck height at a lengthwise position z (the deck runs stern → bow as t grows). */
+  deckYAtZ(z: number): number {
+    let lo = 0, hi = 1;
+    if (z <= this.deckZ(0)) return this.station(0).deckY;
+    if (z >= this.deckZ(1)) return this.station(1).deckY;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (this.deckZ(mid) < z) lo = mid;
+      else hi = mid;
+    }
+    return this.station((lo + hi) / 2).deckY;
+  }
+
   /** Inner half-width of the deck (inside the bulwark). */
   innerHalfWidth(t: number, st: Station = this.station(t)): number {
     const xTop = this.xAt(t, st.deckY, st);
@@ -231,9 +253,13 @@ export class HullShape {
     for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + 1e-3);
 
     const pts = ys.map((y) => {
-      const x = this.xAt(st.t, y, st);
-      const z = this.zAt(st.t, y, st);
+      // A waterline model flattens everything below y = 0 onto the waterline. Those
+      // points keep their width (so the ring stays non-degenerate) but take the
+      // waterline's z: with their own (raked) z they bend the end caps inward,
+      // and the rudder ends up hanging behind a transom that isn't there.
       const yy = p.waterlineModel ? Math.max(0, y) : y;
+      const x = this.xAt(st.t, y, st);
+      const z = this.zAt(st.t, yy, st);
       return new THREE.Vector3(x, yy, z);
     });
 

@@ -152,7 +152,7 @@ export function buildShip(params: ShipParams): BuiltShip {
     const st = hull.station(t);
     if (st.deckY - st.sheerY > 0.2) continue; // skip on castles
     const w = hull.innerHalfWidth(t, st) * 0.7;
-    const hatch = boxAt(new THREE.Vector3(0, st.deckY + 0.15, st.z), w, 0.5, Math.min(2.2, p.length * 0.06));
+    const hatch = boxAt(new THREE.Vector3(0, st.deckY + 0.15, hull.deckZ(t, st)), w, 0.5, Math.min(2.2, p.length * 0.06));
     keepClear.push({ t, radius: 1.3 });
     add(hatch, mat(new THREE.Color(p.deckColor).multiplyScalar(0.7).getStyle()), 'hatch', group, p.deckColor);
   }
@@ -165,16 +165,17 @@ export function buildShip(params: ShipParams): BuiltShip {
     const r = 0.75;
     const tube = Math.max(0.09, minT * 0.55);
     const wheelY = st.deckY + 1.15;
+    const z = hull.deckZ(t, st);
     const wheel = new THREE.TorusGeometry(r, tube, 8, 24);
-    wheel.translate(0, wheelY, st.z);
+    wheel.translate(0, wheelY, z);
     add(wheel, wood, 'wheel');
-    add(boxAt(new THREE.Vector3(0, st.deckY + 0.55, st.z - 0.35), 0.45, 1.3, 0.45), wood, 'wheel-stand');
+    add(boxAt(new THREE.Vector3(0, st.deckY + 0.55, z - 0.35), 0.45, 1.3, 0.45), wood, 'wheel-stand');
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI;
       const d = new THREE.Vector3(Math.cos(a) * (r + 0.15), Math.sin(a) * (r + 0.15), 0);
-      add(cylinderBetween(new THREE.Vector3(0, wheelY, st.z).sub(d), new THREE.Vector3(0, wheelY, st.z).add(d), tube * 0.8, tube * 0.8, 6), wood, 'wheel-spoke');
+      add(cylinderBetween(new THREE.Vector3(0, wheelY, z).sub(d), new THREE.Vector3(0, wheelY, z).add(d), tube * 0.8, tube * 0.8, 6), wood, 'wheel-spoke');
     }
-    add(cylinderBetween(new THREE.Vector3(0, wheelY, st.z - 0.4), new THREE.Vector3(0, wheelY, st.z + 0.1), tube * 1.4), wood, 'wheel-hub');
+    add(cylinderBetween(new THREE.Vector3(0, wheelY, z - 0.4), new THREE.Vector3(0, wheelY, z + 0.1), tube * 1.4), wood, 'wheel-hub');
   }
 
   // ---------------------------------------------------------------- rudder
@@ -259,8 +260,10 @@ export function buildShip(params: ShipParams): BuiltShip {
       const wh = h * (1 + jitter(0.1));
       const crooked = (g: THREE.BufferGeometry, zz: number) =>
         g.rotateZ(jitter(0.12)).translate(x, wy, zz);
-      add(crooked(new THREE.BoxGeometry(ww + 0.28, wh + 0.28, 0.3), z - 0.05), trim, 'window-frame', group, p.trimColor);
-      add(crooked(new THREE.BoxGeometry(ww, wh, 0.3), z - 0.12), glass, 'window', group, '#ffcf73');
+      // Outer faces stand just proud of the transom; the boxes run well into the
+      // (solid) castle, since the triangulated transom can sit a little inside zAt.
+      add(crooked(new THREE.BoxGeometry(ww + 0.28, wh + 0.28, 0.8), z + 0.2), trim, 'window-frame', group, p.trimColor);
+      add(crooked(new THREE.BoxGeometry(ww, wh, 0.8), z + 0.13), glass, 'window', group, '#ffcf73');
     }
   }
 
@@ -293,15 +296,20 @@ export function buildShip(params: ShipParams): BuiltShip {
   if (p.bowsprit) {
     const t = 0.94;
     const st = hull.station(t);
-    const base = new THREE.Vector3(0, st.deckY + 0.4, hull.zAt(t, st.deckY, st) - 1.5);
+    const stem = new THREE.Vector3(0, st.deckY + 0.4, hull.deckZ(t, st));
     const ang = THREE.MathUtils.degToRad(18);
     const bend = wobbler('bowsprit');
     const dir = new THREE.Vector3(bend(0.05), Math.sin(ang) + bend(0.04), Math.cos(ang)).normalize();
-    const tip = base.clone().addScaledVector(dir, p.bowspritLength + 1.5);
+    const tip = stem.clone().addScaledVector(dir, p.bowspritLength);
     const r = Math.max(0.3, minT * 0.9);
+    // Run the heel back until it is buried in the deck: a steep sheer or a
+    // raked bow can leave the deck well below the stem.
+    let back = 1.5;
+    while (back < 12 && stem.y - back * dir.y > hull.deckYAtZ(stem.z - back * dir.z) - r) back += 0.25;
+    const base = stem.clone().addScaledVector(dir, -back);
     add(cylinderBetween(base, tip, r, r * 0.55, 10), wood, 'bowsprit');
     bowspritTip = tip;
-    bowspritBase = base.clone().addScaledVector(dir, 2.0);
+    bowspritBase = stem.clone().addScaledVector(dir, 0.5);
   }
 
   // ---------------------------------------------------------------- masts, yards, sails
@@ -480,7 +488,8 @@ export function buildShip(params: ShipParams): BuiltShip {
   if (p.jib && bowspritTip && bowspritBase && masts.length > 0) {
     const fore = masts[masts.length - 1];
     const head = mastPoint(fore.obj, fore.H * 0.86);
-    head.z += 0.4;
+    // Just in front of the mast axis, so the jib's head stays inside the mast.
+    head.z += 0.5 * Math.max(Math.max(fore.H * 0.017, minT * 0.9) * 0.55, minT * 0.6);
     const tackEnd = bowspritTip.clone().lerp(bowspritBase, 0.08);
     const clew = bowspritBase.clone().lerp(head, 0.18);
     const jibBelly = p.sailBillow * 0.06 * head.distanceTo(tackEnd);
