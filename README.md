@@ -8,12 +8,6 @@ Every part of the ship is generated from parameters, including the hull, castles
 
 ![The Pirate Ship Maker app: control panel on the left, a three-masted ship on an animated sea on the right](docs/screenshot-app.png)
 
-| Galleon preset | Ready to print, on a display stand |
-| --- | --- |
-| ![A galleon with red castles and a blue gun stripe](docs/screenshot-galleon.png) | ![A brigantine on a printable display stand](docs/screenshot-print.png) |
-| **Sloop: skull figurehead, worn sail, gunport lids** | **Ghost Ship: maximum wobble and sail wear** |
-| ![A black-and-red sloop with a skull figurehead, hanging anchor, barrels and a ship's wheel](docs/screenshot-details.png) | ![A pale-green ghost ship with sagging rails, crooked yards and ragged sails](docs/screenshot-ghost.png) |
-
 ## Features
 
 - **Modular, parametric ship.** Choose 0–3 masts with 0–3 sails each, a jib and bowsprit, a stern castle with lit windows, a forecastle, up to 14 cannons per side, a crow's nest, a ship's wheel, lanterns and a rudder.
@@ -32,6 +26,24 @@ Every part of the ship is generated from parameters, including the hull, castles
 - **Print as a kit.** Masts and the jib can print as separate pieces, laid flat beside the hull. Each mast has a tapered peg with a pointed end that plugs into a matching socket cut into the deck, so it only fits one way round. A clearance slider tunes the fit for your printer, and a preview shows the print plate.
 - **Print-aware geometry.** Sails, flags, spars and bulwarks are thickened to a minimum wall thickness *at the printed scale*. Every part is a closed solid. *Waterline mode* cuts the hull flat so it sits on the print bed.
 - **Share links.** The whole design is encoded in the URL. You can also save and load designs as JSON, use undo/redo (Ctrl/⌘+Z), and take PNG screenshots.
+
+## A tour of the app
+
+**Castles & Cabin.** The Galleon preset, with tall castles and six stern windows.
+
+![The app with the Castles & Cabin section open: stern castle, forecastle and stern window controls, next to a red-and-blue galleon on the sea](docs/screenshot-galleon.png)
+
+**Details & Character.** The Sloop preset: pick a figurehead, add wales, stern carvings, deck clutter and an anchor, and set how hand-made the ship looks.
+
+![The app with the Details & Character section open: wobble, figurehead picker set to Skull, deck clutter and anchor, next to a black-and-red sloop with a skull figurehead](docs/screenshot-details.png)
+
+**Masts & Sails.** The Ghost Ship preset, with full sail billow and sail wear.
+
+![The app with the Masts & Sails section open: masts, mast height and rake, sails per mast, sail width, billow and wear, next to a pale-green ghost ship with ragged sails](docs/screenshot-ghost.png)
+
+**Print Settings.** Set the printed length and minimum wall thickness, and choose a waterline model, a display stand, or a kit.
+
+![The app with the Print Settings section open and Display stand switched on, next to a brigantine on its display stand](docs/screenshot-print.png)
 
 ## How it works
 
@@ -79,7 +91,7 @@ I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). 
 
 ## Printing tips
 
-![Kit mode: the hull with three keyed mast sockets in the deck, and the masts and jib lying flat beside it](docs/screenshot-kit.png)
+![The app in kit mode: Print Settings with Print as a kit and Preview the print layout switched on, and the hull with three keyed mast sockets in the deck, the masts and the jib lying flat beside it](docs/screenshot-kit.png)
 
 - **Print as a kit** for the sturdiest masts. Printed upright, a mast is a stack of thin layers that snaps easily at the deck. Lying down, its layers run along its length. Upright masts also need supports under every yard, while flat pieces need only a few under the sail bellies. The pieces are packed so the default plate is 232 × 200 mm.
 - **Peg fit:** the default clearance of 0.15 mm gives a snug press fit on most printers. If the pegs are too tight, raise the clearance. If they wobble, lower it or add a drop of glue. The jib spans the bowsprit and the foremast, so glue it in place.
