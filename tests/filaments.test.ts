@@ -10,7 +10,7 @@ import { layoutKit } from '../src/export/kit';
 import { collectPrintModel, printScale, type PrintPart } from '../src/export/collect';
 import { to3MF } from '../src/export/threemf';
 import { filamentPalette, nearestFilament, planFilaments } from '../src/ship/filaments';
-import { decodeShip, encodeShip } from '../src/state';
+import { decodeShipLink, encodeShipLink } from '../src/params/shipFormat';
 
 /** Weld a triangle soup the way the 3MF writer does (0.0001 mm), so watertightness can be checked. */
 function weld(positions: Float32Array): THREE.BufferGeometry {
@@ -163,8 +163,8 @@ describe('filament planning', () => {
 
   it('keeps hand-picked filaments in share links and drops junk', () => {
     const p = withFilaments({ filamentPicks: 'hullColor:2,sailColor:3' });
-    expect(decodeShip(encodeShip(p))!.filamentPicks).toBe('hullColor:2,sailColor:3');
-    const junk = decodeShip(encodeShip({ ...p, filamentPicks: 'hullColor:9,length:2,sailColor:1,<b>:2' }))!;
+    expect(decodeShipLink(encodeShipLink(p))!.filamentPicks).toBe('hullColor:2,sailColor:3');
+    const junk = decodeShipLink(encodeShipLink({ ...p, filamentPicks: 'hullColor:9,length:2,sailColor:1,<b>:2' }))!;
     expect(junk.filamentPicks).toBe('sailColor:1');
   });
 

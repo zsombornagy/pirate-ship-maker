@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import './style.css';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { DEFAULT_PARAMS, type ParamKey, type ShipParams } from './params/shipParams';
-import { sanitizeParams } from './params/sanitize';
 import { PRESETS, applyPreset, keepSettings, randomParams } from './params/presets';
 import { buildShip, type BuiltShip } from './ship/buildShip';
 import { Viewer } from './scene/viewer';
 import { Panel } from './ui/panel';
-import { History, encodeShip, readShipFromHash } from './state';
+import { History } from './app/history';
+import { encodeShipLink, parseShip, readShipFromHash, serializeShip } from './params/shipFormat';
 import { collectPrintModel, printScale } from './export/collect';
 import { layoutKit } from './export/kit';
 import { toBinarySTL } from './export/stl';
@@ -18,18 +18,8 @@ const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
 
 // ------------------------------------------------------------------ state
 const STORAGE_KEY = 'pirate-ship-maker:last';
-let params: ShipParams =
-  readShipFromHash(location.hash) ??
-  (() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? sanitizeParams(JSON.parse(saved)) : null;
-    } catch {
-      return null;
-    }
-  })() ??
-  { ...DEFAULT_PARAMS };
-const undoStack = new History(params);
+let params: ShipParams = readShipFromHash(location.hash) ?? parseShip(localStorage.getItem(STORAGE_KEY) ?? '') ?? { ...DEFAULT_PARAMS };
+const undoStack = new History<ShipParams>(params);
 
 // ------------------------------------------------------------------ scene
 let viewer: Viewer;
@@ -98,9 +88,8 @@ let persistTimer = 0;
 function persist() {
   clearTimeout(persistTimer);
   persistTimer = window.setTimeout(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(params));
-    const code = encodeShip(params);
-    window.history.replaceState(null, '', code ? `#ship=${code}` : location.pathname + location.search);
+    localStorage.setItem(STORAGE_KEY, serializeShip(params));
+    window.history.replaceState(null, '', `#ship=${encodeShipLink(params)}`);
   }, 250);
 }
 
@@ -153,7 +142,7 @@ $('#reset').addEventListener('click', () => {
 $('#frame').addEventListener('click', () => shown && viewer.resetView(shown));
 
 $('#share').addEventListener('click', async () => {
-  const url = `${location.origin}${location.pathname}#ship=${encodeShip(params)}`;
+  const url = `${location.origin}${location.pathname}#ship=${encodeShipLink(params)}`;
   try {
     await navigator.clipboard.writeText(url);
     toast('Link copied. Anyone with it gets this exact ship.');
@@ -209,17 +198,18 @@ $('#export-glb').addEventListener('click', async () => {
 });
 
 $('#save-json').addEventListener('click', () => {
-  download(new Blob([JSON.stringify(params, null, 2)], { type: 'application/json' }), 'pirate-ship.json');
+  download(new Blob([serializeShip(params)], { type: 'application/json' }), 'pirate-ship.json');
 });
 const fileInput = $<HTMLInputElement>('#load-json-input');
 $('#load-json').addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', async () => {
   const file = fileInput.files?.[0];
   if (!file) return;
-  try {
-    setParams(sanitizeParams(JSON.parse(await file.text())));
+  const loaded = parseShip(await file.text());
+  if (loaded) {
+    setParams(loaded);
     toast(`Loaded ${file.name}`);
-  } catch {
+  } else {
     toast('That file is not a valid ship design.');
   }
   fileInput.value = '';
