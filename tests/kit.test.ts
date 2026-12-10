@@ -5,22 +5,9 @@ import { PRESETS, applyPreset, randomParams } from '../src/params/presets';
 import { mulberry32 } from '../src/ship/random';
 import { buildShip } from '../src/ship/buildShip';
 import { isWatertight, offsetConvex, prism } from '../src/ship/geometry';
-import { layoutKit } from '../src/export/kit';
-import { collectPrintModel, printScale } from '../src/export/collect';
-
-function signedVolume(g: THREE.BufferGeometry): number {
-  const pos = g.getAttribute('position');
-  const idx = g.getIndex()!;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  let v = 0;
-  for (let i = 0; i < idx.count; i += 3) {
-    a.fromBufferAttribute(pos, idx.getX(i));
-    b.fromBufferAttribute(pos, idx.getX(i + 1));
-    c.fromBufferAttribute(pos, idx.getX(i + 2));
-    v += a.dot(b.cross(c)) / 6;
-  }
-  return v;
-}
+import { layoutKit } from '../src/print/kitPlate';
+import { collectPrintModel, printScale } from '../src/print/printModel';
+import { signedVolume } from './helpers';
 
 const kit = (patch: Partial<ShipParams> = {}): ShipParams => ({ ...DEFAULT_PARAMS, ...patch, printKit: true });
 
@@ -127,7 +114,7 @@ describe('kit printing', () => {
   it('packs the default kit onto a roughly square plate that fits a 256 mm bed', () => {
     const p = kit();
     const ship = buildShip(p);
-    const model = collectPrintModel(layoutKit(ship), p.printLength, printScale(ship.group, p.printLength));
+    const model = collectPrintModel(layoutKit(ship), { scale: printScale(ship.group, p.printLength) });
     expect(model.size.x).toBeLessThanOrEqual(256);
     expect(model.size.y).toBeLessThanOrEqual(256);
     ship.dispose();
@@ -136,10 +123,10 @@ describe('kit printing', () => {
   it('exports the plate at the same scale as the assembled ship, much lower', () => {
     const p = kit();
     const ship = buildShip(p);
-    const assembled = collectPrintModel(ship.group, p.printLength);
+    const assembled = collectPrintModel(ship.group, { lengthMm: p.printLength });
     const scale = printScale(ship.group, p.printLength);
     expect(scale).toBeCloseTo(assembled.scale, 9);
-    const plate = collectPrintModel(layoutKit(ship), p.printLength, scale);
+    const plate = collectPrintModel(layoutKit(ship), { scale });
     expect(plate.scale).toBe(scale);
     // Masts lying down: the tallest thing on the plate is the hull, not a mast.
     expect(plate.size.z).toBeLessThan(assembled.size.z * 0.5);

@@ -1,4 +1,4 @@
-import type { PrintModel } from './collect';
+import type { PrintModel } from './printModel';
 
 /** Binary STL: 80-byte header, uint32 count, then 50 bytes per triangle. */
 export function toBinarySTL(model: PrintModel): ArrayBuffer {

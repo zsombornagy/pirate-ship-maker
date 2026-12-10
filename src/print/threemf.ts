@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
-import type { PrintModel } from './collect';
+import type { PrintModel } from './printModel';
+import { fixed4 } from './weld';
 
 /**
  * 3MF export (3D Manufacturing Format).
@@ -143,7 +144,7 @@ function meshObjectXml(id: number, obj: MeshObject, pid: number, colorId: (c: st
     // Weld identical vertices within this shell (3MF wants an indexed mesh).
     const vertIndex = new Map<string, number>();
     const vid = (k: number) => {
-      const x = fmt(p[k]), y = fmt(p[k + 1]), z = fmt(p[k + 2]);
+      const x = fixed4(p[k]), y = fixed4(p[k + 1]), z = fixed4(p[k + 2]);
       const key = `${x},${y},${z}`;
       let i = vertIndex.get(key);
       if (i === undefined) {
@@ -167,12 +168,6 @@ function meshObjectXml(id: number, obj: MeshObject, pid: number, colorId: (c: st
     `<object id="${id}" type="model" pid="${pid}" pindex="${baseColor}" name="${escapeXml(obj.name)}">` +
     `<mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh></object>`
   );
-}
-
-/** Fixed-precision number; avoids "-0.0000", which would stop vertices from welding. */
-function fmt(n: number): string {
-  const s = n.toFixed(4);
-  return s === '-0.0000' ? '0.0000' : s;
 }
 
 function escapeXml(s: string): string {

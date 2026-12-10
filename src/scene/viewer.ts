@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { tags } from '../ship/tags';
 
 const SKY_TOP = new THREE.Color('#2f86d6');
 const HORIZON = new THREE.Color('#bfe6f2');
@@ -74,7 +75,7 @@ export class Viewer {
       }),
     );
     this.sea.receiveShadow = true;
-    this.sea.userData.printable = false;
+    tags(this.sea).printable = false;
     this.scene.add(this.sea);
 
     this.scene.add(this.float);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { controlsOfType } from '../params/controls';
 import { parsePicks, SHIP_COLOR_KEYS } from '../params/filamentPicks';
 import { FILAMENT_KEYS, type ColorKey, type HexColor, type ShipParams } from '../params/shipParams';
+import { tags } from './tags';
 
 /**
  * "My printer's filaments": every colour on the ship is printed with one of the
@@ -185,11 +186,12 @@ export function snapSceneColors(root: THREE.Object3D, plan: FilamentPlan): void 
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
-    if (mesh.userData.printColor) mesh.userData.printColor = toFilament(mesh.userData.printColor);
+    const t = tags(mesh);
+    if (t.printColor) t.printColor = toFilament(t.printColor);
     for (const m of [mesh.material].flat() as THREE.MeshStandardMaterial[]) {
       if (seen.has(m) || !m.isMeshStandardMaterial) continue;
       seen.add(m);
-      if (!m.vertexColors) m.color.set(mesh.userData.printColor ?? toFilament(m.color));
+      if (!m.vertexColors) m.color.set(t.printColor ?? toFilament(m.color));
       m.map = null;
       m.metalness = 0;
       m.roughness = 0.8;

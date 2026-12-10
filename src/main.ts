@@ -1,20 +1,16 @@
 import * as THREE from 'three';
 import './style.css';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { DEFAULT_PARAMS, type ParamKey, type ShipParams } from './params/shipParams';
-import { PRESETS, applyPreset, keepSettings, randomParams } from './params/presets';
-import { buildShip, type BuiltShip } from './ship/buildShip';
-import { Viewer } from './scene/viewer';
-import { Panel } from './ui/panel';
+import { $, download, toast } from './app/dom';
+import { save3MF, saveDesign, saveGLB, saveSTL } from './app/files';
 import { History } from './app/history';
+import { PRESETS, applyPreset, keepSettings, randomParams } from './params/presets';
 import { encodeShipLink, parseShip, readShipFromHash, serializeShip } from './params/shipFormat';
-import { collectPrintModel, printScale } from './export/collect';
-import { layoutKit } from './export/kit';
-import { toBinarySTL } from './export/stl';
-import { to3MF } from './export/threemf';
-import { filamentPalette } from './ship/filaments';
-
-const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+import { DEFAULT_PARAMS, type ShipParams } from './params/shipParams';
+import { layoutKit } from './print/kitPlate';
+import { shipPrintModel } from './print/printModel';
+import { Viewer } from './scene/viewer';
+import { buildShip, type BuiltShip } from './ship/buildShip';
+import { Panel } from './ui/panel';
 
 // ------------------------------------------------------------------ state
 const STORAGE_KEY = 'pirate-ship-maker:last';
@@ -64,7 +60,7 @@ function queueRebuild() {
 }
 
 // ------------------------------------------------------------------ UI
-const panel = new Panel($('#controls'), (key: ParamKey, value, commit) => {
+const panel = new Panel($('#controls'), (key, value, commit) => {
   params = { ...params, [key]: value };
   if (commit) {
     undoStack.push(params);
@@ -156,62 +152,19 @@ $('#screenshot').addEventListener('click', async () => {
   if (blob) download(blob, 'pirate-ship.png');
 });
 
-// ------------------------------------------------------------------ export
-function printModel(splitColors = false) {
-  if (!ship) throw new Error('No ship yet');
-  // A kit plate prints at exactly the scale the assembled ship would have.
-  if (kitPlate) return collectPrintModel(kitPlate, params.printLength, printScale(ship.group, params.printLength), { splitColors });
-  return collectPrintModel(ship.group, params.printLength, undefined, { splitColors });
-}
-
-$('#export-stl').addEventListener('click', () => {
-  const model = printModel();
-  download(new Blob([toBinarySTL(model)], { type: 'model/stl' }), 'pirate-ship.stl');
-  toast(`STL saved: ${model.triangles.toLocaleString()} triangles, units in mm.`);
-});
-
-$('#export-3mf').addEventListener('click', () => {
-  // One closed part per colour, so each can be given its own filament.
-  const model = printModel(true);
-  const bytes = to3MF(model, { filaments: filamentPalette(params) });
-  download(new Blob([bytes as BlobPart], { type: 'model/3mf' }), 'pirate-ship.3mf');
-  toast(
-    params.limitFilaments
-      ? '3MF saved: one part per filament. In the slicer, expand the ship in the object list and set each part\'s filament.'
-      : '3MF saved: one part per colour. Tip: set your printer\'s filaments (Printer Filaments) to get one part per filament.',
-  );
-});
-
-$('#export-glb').addEventListener('click', async () => {
-  if (!ship) return;
-  const exporter = new GLTFExporter();
-  // Export relative to the ship, not the bobbing float.
-  const parent = ship.group.parent;
-  parent?.remove(ship.group);
-  try {
-    const glb = (await exporter.parseAsync(ship.group, { binary: true })) as ArrayBuffer;
-    download(new Blob([glb], { type: 'model/gltf-binary' }), 'pirate-ship.glb');
-    toast('GLB saved: full-colour model for viewers, game engines and AR.');
-  } finally {
-    parent?.add(ship.group);
-  }
-});
-
-$('#save-json').addEventListener('click', () => {
-  download(new Blob([serializeShip(params)], { type: 'application/json' }), 'pirate-ship.json');
-});
+// ------------------------------------------------------------------ files
+$('#export-stl').addEventListener('click', () => ship && toast(saveSTL(ship, kitPlate, params)));
+$('#export-3mf').addEventListener('click', () => ship && toast(save3MF(ship, kitPlate, params)));
+$('#export-glb').addEventListener('click', async () => ship && toast(await saveGLB(ship)));
+$('#save-json').addEventListener('click', () => saveDesign(params));
 const fileInput = $<HTMLInputElement>('#load-json-input');
 $('#load-json').addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', async () => {
   const file = fileInput.files?.[0];
   if (!file) return;
   const loaded = parseShip(await file.text());
-  if (loaded) {
-    setParams(loaded);
-    toast(`Loaded ${file.name}`);
-  } else {
-    toast('That file is not a valid ship design.');
-  }
+  if (loaded) setParams(loaded);
+  toast(loaded ? `Loaded ${file.name}` : 'That file is not a valid ship design.');
   fileInput.value = '';
 });
 
@@ -221,29 +174,11 @@ function scheduleStats() {
   clearTimeout(statsTimer);
   statsTimer = window.setTimeout(() => {
     if (!ship) return;
-    const model = printModel();
+    const model = shipPrintModel(ship, kitPlate, params.printLength);
     const s = model.size;
     $('#stat-size').textContent = `${s.y.toFixed(0)} × ${s.x.toFixed(0)} × ${s.z.toFixed(0)} mm`;
     $('#stat-tris').textContent = model.triangles.toLocaleString();
   }, 300);
-}
-
-// ------------------------------------------------------------------ helpers
-function download(blob: Blob, name: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-let toastTimer = 0;
-function toast(msg: string) {
-  const el = $('#toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove('show'), 3200);
 }
 
 window.addEventListener('hashchange', () => {

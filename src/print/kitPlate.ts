@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { BuiltShip } from '../ship/buildShip';
+import { isPrintable, tags } from '../ship/tags';
 
 /**
  * Lay a kit-mode ship out as a print plate: the hull stays where it is, and
  * every separate piece (masts, jib) is turned to lie flat and packed into
  * columns on both sides of it (the most compact arrangement found), all resting on the same floor. Used for the preview and the export.
  *
- * Pieces are tagged in buildShip with `userData.kitPiece` and
- * `userData.kitRotation` (the Euler angles that lay them down).
+ * Pieces are tagged by the ship builder with `kitPiece` and `kitRotation`
+ * (the Euler angles that lay them down; see ship/tags.ts).
  * Geometry and materials are shared with the ship, not copied.
  */
 export function layoutKit(ship: BuiltShip): THREE.Group {
@@ -19,8 +20,8 @@ export function layoutKit(ship: BuiltShip): THREE.Group {
 
   const pieces: THREE.Object3D[] = [];
   for (const child of ship.group.children) {
-    if (child.userData.printable === false) continue;
-    if (child.userData.kitPiece) pieces.push(child);
+    if (!isPrintable(child)) continue;
+    if (tags(child).kitPiece) pieces.push(child);
     else hullPiece.add(copyTree(child));
   }
 
@@ -35,9 +36,9 @@ export function layoutKit(ship: BuiltShip): THREE.Group {
   const hullWidth = hullBox.max.x - hullBox.min.x;
   const copies = pieces.map((piece) => {
     const copy = copyTree(piece);
-    copy.name = `kit-${piece.userData.kitPiece}`;
+    copy.name = `kit-${tags(piece).kitPiece}`;
     plate.add(copy);
-    const lay = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(piece.userData.kitRotation as [number, number, number])));
+    const lay = new THREE.Quaternion().setFromEuler(new THREE.Euler(...tags(piece).kitRotation!));
     const orient = (yaw: number) => {
       copy.position.set(0, 0, 0);
       copy.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiply(lay));
@@ -107,7 +108,7 @@ function copyTree(src: THREE.Object3D): THREE.Object3D {
   // Keep print colours, kit tags and the hull's solid (the 3MF splits it by colour).
   copy.userData = { ...src.userData };
   for (const child of src.children) {
-    if (child.userData.printable !== false) copy.add(copyTree(child));
+    if (isPrintable(child)) copy.add(copyTree(child));
   }
   return copy;
 }

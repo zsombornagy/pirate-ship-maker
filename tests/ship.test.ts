@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { unzipSync, strFromU8 } from 'fflate';
 import { DEFAULT_PARAMS } from '../src/params/shipParams';
 import { buildShip } from '../src/ship/buildShip';
-import { collectPrintModel } from '../src/export/collect';
-import { toBinarySTL } from '../src/export/stl';
-import { to3MF } from '../src/export/threemf';
+import { collectPrintModel } from '../src/print/printModel';
+import { toBinarySTL } from '../src/print/stl';
+import { to3MF } from '../src/print/threemf';
 
 describe('buildShip', () => {
   it('builds the default ship with all modules', () => {
@@ -98,7 +98,7 @@ describe('buildShip', () => {
 
 describe('exports', () => {
   const ship = buildShip(DEFAULT_PARAMS);
-  const model = collectPrintModel(ship.group, 200);
+  const model = collectPrintModel(ship.group, { lengthMm: 200 });
 
   it('scales the model to the requested print length, resting on z = 0', () => {
     expect(model.size.y).toBeCloseTo(200, 3);

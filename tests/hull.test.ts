@@ -4,21 +4,7 @@ import { DEFAULT_PARAMS, type ShipParams } from '../src/params/shipParams';
 import { PRESETS, applyPreset, randomParams } from '../src/params/presets';
 import { HullShape } from '../src/ship/hull';
 import { isWatertight, thickSurface } from '../src/ship/geometry';
-
-/** Signed volume of a closed mesh; positive means normals point outward. */
-function signedVolume(geom: THREE.BufferGeometry): number {
-  const pos = geom.getAttribute('position');
-  const idx = geom.getIndex()!;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  let v = 0;
-  for (let i = 0; i < idx.count; i += 3) {
-    a.fromBufferAttribute(pos, idx.getX(i));
-    b.fromBufferAttribute(pos, idx.getX(i + 1));
-    c.fromBufferAttribute(pos, idx.getX(i + 2));
-    v += a.dot(b.clone().cross(c)) / 6;
-  }
-  return v;
-}
+import { signedVolume } from './helpers';
 
 const variants: [string, ShipParams][] = [
   ['default', DEFAULT_PARAMS],
