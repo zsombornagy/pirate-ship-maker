@@ -82,7 +82,7 @@ Sails, the jib, flags and the rudder start as parametric surfaces `(u, v) → po
 - **Deterministic wobble.** The same seed must give the same ship, and a different seed must give a different one.
 - **Export size and placement.** Exports must be exactly the requested length and rest on z = 0.
 - **Valid files.** The STL must have the correct size, and the 3MF must be a valid package whose triangles all reference existing vertices.
-- **Safe share links.** Links must round-trip, and untrusted input is clamped and filtered.
+- **Share links that last.** Links must round-trip, and untrusted input is clamped and filtered. Links store only what differs from a frozen base ship for their format version, so changing a default never changes an old link. A test fails if a parameter is added without a new format version.
 - **Kit pieces fit.** The hull stays watertight with the sockets cut in, on every preset and on 30 random ships at random print sizes. Pegs are closed solids, pieces lie flat on a shared floor without overlapping, the plate prints at exactly the assembled ship's scale, and the default kit fits a 256 mm bed.
 - **One part per filament.** Splitting the hull by color gives parts that are each closed, right side out, and that together fill exactly the original hull: no gaps, no overlaps. This is checked on every preset, waterline and kit hulls, thin walls, and 25 random ships, using the same vertex weld as the 3MF writer. A color band too thin to make a shell (like the sliver below the waterline on a waterline model) is detected and left to the main body. With a filament palette, every exported and previewed color must be one of the filaments.
 - **Nothing clips or floats.** No figurehead vertex may sit behind the stem (inside the bow), across several hull shapes. Lantern posts must stand on the rail, not over the open deck. Every printable part must be attached to the hull, directly or through other parts: two parts count as attached when their surfaces cross or touch, or one sits inside the other. This is checked on every preset at full wobble and on 48 random ships, including waterline models and tiny prints with thick walls. It caught deck clutter and balustrades hovering over the raked ends of the deck, a bowsprit that missed a steep bow deck, and a rudder hanging behind the transom of waterline models.
@@ -119,21 +119,30 @@ Requires Node 22.12+. Pushing to `main` runs the tests and deploys to GitHub Pag
 
 ```
 src/
-  params.ts          parameter types, defaults, UI schema, input sanitizing
-  presets.ts         presets + palette-aware randomizer
+  main.ts              wires the app together: state, viewer, panel, buttons
+  params/
+    shipParams.ts      the ShipParams type and its defaults
+    controls.ts        the control schema (typed: a slider can only drive a number)
+    sanitize.ts        clamp and filter untrusted input
+    shipFormat.ts      share links and saved files, versioned with frozen bases
+    presets.ts         presets + palette-aware randomizer
+    filamentPicks.ts   hand-picked filaments, as stored in a ship
   ship/
-    hull.ts          lofted, region-colored, watertight hull (+ mast sockets)
-    geometry.ts      thickSurface, capped tubes, cylinders, watertightness check
-    buildShip.ts     assembles all modules into a THREE.Group (+ kit pegs)
-    details.ts       figureheads, taffrail, balustrades, stern carvings, wales, deck clutter, anchor
-    random.ts        seeded noise for the handmade wobble
-    flagTexture.ts   procedurally drawn flags and sailcloth
-    filaments.ts     snap every color to the printer's filaments
-  scene/viewer.ts    renderer, lights, animated sea, camera
-  ui/panel.ts        control panel generated from the schema
-  export/            collect (→ mm, Z-up, split by color) · kit (print plate) · stl · threemf
-  state.ts           share links + undo/redo
-tests/               Vitest suites (connectivity.ts: the "nothing floats" checker)
+    buildShip.ts       the build, step by step, in a fixed order
+    context.ts         what every part builder gets (params, hull, add, wobble)
+    hull.ts            lofted, region-colored, watertight hull
+    hullSockets.ts     mast sockets cut into the deck for kits
+    parts/             deck · stern · sides · bow · rig (masts, sails, flag, rigging) · stand
+    geometry.ts        thickSurface, capped tubes, cylinders, watertightness check
+    textures.ts        procedurally drawn flags and sailcloth
+    filaments.ts       snap every color to the printer's filaments
+    tags.ts            typed userData: printable, print color, kit piece…
+    random.ts          seeded noise for the handmade wobble
+  print/               printModel (→ mm, Z-up) · splitByColor · kitPlate · weld · stl · threemf
+  scene/viewer.ts      renderer, lights, animated sea, camera
+  ui/panel.ts          control panel generated from the schema
+  app/                 undo history, file saving, DOM helpers
+tests/                 Vitest suites (connectivity.ts: the "nothing floats" checker)
 ```
 
 **Tech:** TypeScript, [three.js](https://threejs.org/), Vite, Vitest, fflate (3MF zip). There's no UI framework: the panel is generated from a typed schema.
