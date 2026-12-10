@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { unzipSync, strFromU8 } from 'fflate';
-import { DEFAULT_PARAMS } from '../src/params';
+import { DEFAULT_PARAMS } from '../src/params/shipParams';
 import { buildShip } from '../src/ship/buildShip';
 import { collectPrintModel } from '../src/export/collect';
 import { toBinarySTL } from '../src/export/stl';

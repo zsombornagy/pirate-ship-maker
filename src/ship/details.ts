@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import type { ShipParams } from '../params';
-import { cylinderBetween, lerp, sampleCurve, thickSurface, tube } from './geometry';
+import type { ShipParams } from '../params/shipParams';
+import { lerp } from '../math';
+import { cylinderBetween, sampleCurve, thickSurface, tube } from './geometry';
 import type { HullShape } from './hull';
 import { rngFor, signed } from './random';
 

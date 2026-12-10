@@ -1,4 +1,5 @@
-import { DEFAULT_PARAMS, sanitizeParams, type ShipParams } from './params';
+import { DEFAULT_PARAMS, type ShipParams } from './params/shipParams';
+import { sanitizeParams } from './params/sanitize';
 
 /**
  * Ships are shared as a compact diff against the defaults, base64url-encoded

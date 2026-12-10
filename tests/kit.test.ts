@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, type ShipParams } from '../src/params';
-import { PRESETS, presetParams, randomParams } from '../src/presets';
+import { DEFAULT_PARAMS, type ShipParams } from '../src/params/shipParams';
+import { PRESETS, applyPreset, randomParams } from '../src/params/presets';
 import { mulberry32 } from '../src/ship/random';
 import { buildShip } from '../src/ship/buildShip';
 import { isWatertight, offsetConvex, prism } from '../src/ship/geometry';
@@ -50,7 +50,7 @@ describe('kit printing', () => {
     ['waterline', kit({ waterlineModel: true })],
     ['wobbly', kit({ wobble: 1, seed: 9, mastRake: 10 })],
     ['tiny print', kit({ printLength: 60 })],
-    ...PRESETS.map((p) => [p.name, { ...presetParams(p, DEFAULT_PARAMS), printKit: true }] as [string, ShipParams]),
+    ...PRESETS.map((p) => [p.name, { ...applyPreset(p, DEFAULT_PARAMS), printKit: true }] as [string, ShipParams]),
   ];
 
   it.each(cases)('hull with sockets is still watertight (%s)', (_, p) => {

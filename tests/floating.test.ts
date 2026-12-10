@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PARAMS, type ShipParams } from '../src/params';
-import { PRESETS, presetParams, randomParams } from '../src/presets';
+import { DEFAULT_PARAMS, type ShipParams } from '../src/params/shipParams';
+import { PRESETS, applyPreset, randomParams } from '../src/params/presets';
 import { mulberry32 } from '../src/ship/random';
 import { buildShip } from '../src/ship/buildShip';
 import { floatingParts } from './connectivity';
@@ -27,7 +27,7 @@ describe('nothing floats', () => {
   });
 
   it.each(PRESETS.map((pr) => [pr.id, pr] as const))('preset %s', (_, pr) => {
-    expect(floating({ ...presetParams(pr, DEFAULT_PARAMS), wobble: 1, deckClutter: 1 })).toEqual([]);
+    expect(floating({ ...applyPreset(pr, DEFAULT_PARAMS), wobble: 1, deckClutter: 1 })).toEqual([]);
   });
 
   // Ships that once had loose parts: deck clutter and balustrades over a raked

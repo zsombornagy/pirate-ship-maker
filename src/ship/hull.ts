@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { ShapeUtils } from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { ShipParams } from '../params';
-import { lerp, smoothstep } from './geometry';
+import type { ShipParams } from '../params/shipParams';
+import { lerp, smoothstep } from '../math';
 import { hash01, smoothNoise } from './random';
 
 /**

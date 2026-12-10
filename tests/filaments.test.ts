@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { strFromU8, unzipSync } from 'fflate';
-import { DEFAULT_PARAMS, type ShipParams } from '../src/params';
-import { PRESETS, presetParams, randomParams } from '../src/presets';
+import { DEFAULT_PARAMS, type ColorKey, type ShipParams } from '../src/params/shipParams';
+import { PRESETS, applyPreset, randomParams } from '../src/params/presets';
 import { mulberry32 } from '../src/ship/random';
 import { buildShip } from '../src/ship/buildShip';
 import { isWatertight } from '../src/ship/geometry';
@@ -95,7 +95,7 @@ describe('printer filaments', () => {
 
   it('keeps the filament settings when a preset is picked or the ship is randomized', () => {
     const mine = withFilaments({}, ['#123456', '#abcdef']);
-    for (const next of [presetParams(PRESETS[1], mine), randomParams(mine, mulberry32(3))]) {
+    for (const next of [applyPreset(PRESETS[1], mine), randomParams(mine, mulberry32(3))]) {
       expect(next.limitFilaments).toBe(true);
       expect(next.filamentCount).toBe(2);
       expect(next.filament1).toBe('#123456');
@@ -109,7 +109,7 @@ describe('filament planning', () => {
 
   it('spreads the ship over the filaments instead of piling it onto two', () => {
     const plan = planFilaments(withFilaments({}, MIXED))!;
-    const at = (k: keyof ShipParams) => MIXED[plan.slot[k]!];
+    const at = (k: ColorKey) => MIXED[plan.slot[k]!];
     expect(at('hullColor')).toBe('#aa7942'); // wood stays brown
     expect(at('sailColor')).toBe('#919191'); // cream sails go to the lightest neutral
     expect(at('trimColor')).toBe('#ff9300'); // gold trim gets its own filament
@@ -120,7 +120,7 @@ describe('filament planning', () => {
 
   it('keeps contrast: very different colours avoid sharing a filament when another fits', () => {
     const plan = planFilaments(withFilaments({}, FOUR))!;
-    const at = (k: keyof ShipParams) => FOUR[plan.slot[k]!];
+    const at = (k: ColorKey) => FOUR[plan.slot[k]!];
     expect(at('hullColor')).toBe('#8b5a2b');
     expect(at('sailColor')).toBe('#f1ead8');
     expect(at('cannonColor')).toBe('#1f1b18');
@@ -171,7 +171,7 @@ describe('filament planning', () => {
   it('starts fresh on a new ship', () => {
     const p = withFilaments({ filamentPicks: 'hullColor:2' });
     expect(randomParams(p, mulberry32(1)).filamentPicks).toBe('');
-    expect(presetParams(PRESETS[2], p).filamentPicks).toBe('');
+    expect(applyPreset(PRESETS[2], p).filamentPicks).toBe('');
   });
 });
 
@@ -182,7 +182,7 @@ describe('splitting the hull by colour', () => {
     ['kit sockets', { ...DEFAULT_PARAMS, printKit: true }],
     ['thin walls', { ...DEFAULT_PARAMS, minThickness: 0.6 }],
     ['two filaments', withFilaments({}, FOUR.slice(0, 2))],
-    ...PRESETS.map((pr): [string, ShipParams] => [pr.name, presetParams(pr, DEFAULT_PARAMS)]),
+    ...PRESETS.map((pr): [string, ShipParams] => [pr.name, applyPreset(pr, DEFAULT_PARAMS)]),
   ];
 
   for (const [name, p] of cases) {

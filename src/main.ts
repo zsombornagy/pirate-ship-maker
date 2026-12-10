@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import './style.css';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { DEFAULT_PARAMS, sanitizeParams, type ParamKey, type ShipParams } from './params';
-import { PRESETS, presetParams, randomParams } from './presets';
+import { DEFAULT_PARAMS, type ParamKey, type ShipParams } from './params/shipParams';
+import { sanitizeParams } from './params/sanitize';
+import { PRESETS, applyPreset, keepSettings, randomParams } from './params/presets';
 import { buildShip, type BuiltShip } from './ship/buildShip';
 import { Viewer } from './scene/viewer';
 import { Panel } from './ui/panel';
@@ -110,7 +111,7 @@ for (const preset of PRESETS) {
   btn.className = 'chip';
   btn.textContent = preset.name;
   btn.addEventListener('click', () => {
-    setParams(presetParams(preset, params));
+    setParams(applyPreset(preset, params));
     requestAnimationFrame(() => shown && viewer.frame(shown));
   });
   presetBar.appendChild(btn);
@@ -147,7 +148,7 @@ window.addEventListener('keydown', (e) => {
 
 $('#randomize').addEventListener('click', () => setParams(randomParams(params)));
 $('#reset').addEventListener('click', () => {
-  setParams(presetParams({ id: 'default', name: 'Default', params: DEFAULT_PARAMS }, params));
+  setParams(keepSettings(DEFAULT_PARAMS, params));
 });
 $('#frame').addEventListener('click', () => shown && viewer.resetView(shown));
 

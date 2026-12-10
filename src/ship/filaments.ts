@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { ALL_CONTROLS, FILAMENT_KEYS, type ColorControl, type ParamKey, type ShipParams } from '../params';
+import { controlsOfType } from '../params/controls';
+import { parsePicks, SHIP_COLOR_KEYS } from '../params/filamentPicks';
+import { FILAMENT_KEYS, type ColorKey, type HexColor, type ShipParams } from '../params/shipParams';
 
 /**
  * "My printer's filaments": every colour on the ship is printed with one of the
@@ -16,9 +18,9 @@ import { ALL_CONTROLS, FILAMENT_KEYS, type ColorControl, type ParamKey, type Shi
  */
 
 /** The active filament colours, or null when the ship keeps its own colours. */
-export function filamentPalette(p: ShipParams): string[] | null {
+export function filamentPalette(p: ShipParams): HexColor[] | null {
   if (!p.limitFilaments) return null;
-  return FILAMENT_KEYS.slice(0, p.filamentCount).map((k) => p[k] as string);
+  return FILAMENT_KEYS.slice(0, p.filamentCount).map((k) => p[k]);
 }
 
 type Lab = [number, number, number];
@@ -54,41 +56,13 @@ export function nearestFilament(color: THREE.Color | string, palette: string[]):
   return palette[nearestIndex(color, palette)];
 }
 
-// ------------------------------------------------------------------ manual picks
-
-/** Manual filament choices, stored compactly as "hullColor:2,sailColor:3" (1-based slots). */
-export type FilamentPicks = Partial<Record<ParamKey, number>>;
-
-/** The ship's colour settings that can be given a filament. */
-export const SHIP_COLOR_KEYS: ParamKey[] = ALL_CONTROLS.filter(
-  (c): c is ColorControl => c.type === 'color' && !(FILAMENT_KEYS as readonly string[]).includes(c.key),
-).map((c) => c.key);
-
-export function parsePicks(s: string): FilamentPicks {
-  const out: FilamentPicks = {};
-  for (const item of s.split(',')) {
-    const [key, slot] = item.split(':');
-    const n = Number(slot);
-    if (SHIP_COLOR_KEYS.includes(key as ParamKey) && Number.isInteger(n) && n >= 1 && n <= FILAMENT_KEYS.length) {
-      out[key as ParamKey] = n;
-    }
-  }
-  return out;
-}
-
-export function formatPicks(picks: FilamentPicks): string {
-  return SHIP_COLOR_KEYS.filter((k) => picks[k] !== undefined)
-    .map((k) => `${k}:${picks[k]}`)
-    .join(',');
-}
-
 // ------------------------------------------------------------------ planning
 
 /**
  * How much each colour matters for the look of the ship (roughly, how much
  * surface it covers). Keys not listed weigh 1.
  */
-const WEIGHT: Partial<Record<ParamKey, number>> = {
+const WEIGHT: Partial<Record<ColorKey, number>> = {
   hullColor: 10,
   sailColor: 8,
   deckColor: 6,
@@ -104,17 +78,17 @@ const WEIGHT: Partial<Record<ParamKey, number>> = {
  * Small accents: they get a filament of their own, but built-in colours never
  * follow them (the dark gunport openings shouldn't turn the flag's colour).
  */
-const ACCENTS: ParamKey[] = ['flagColor', 'figureheadColor', 'gunportColor'];
+const ACCENTS: ColorKey[] = ['flagColor', 'figureheadColor', 'gunportColor'];
 
 /** Painted-on details that don't print, and so don't take part in filament mode. */
-const NOT_PRINTED: ParamKey[] = ['emblemColor', 'flagSymbolColor'];
+const NOT_PRINTED: ColorKey[] = ['emblemColor', 'flagSymbolColor'];
 
 export interface FilamentPlan {
-  palette: string[];
+  palette: HexColor[];
   /** Filament index (0-based) for every ship colour setting that's in use. */
-  slot: Partial<Record<ParamKey, number>>;
+  slot: Partial<Record<ColorKey, number>>;
   /** True where the slot was picked by hand rather than planned. */
-  picked: Partial<Record<ParamKey, boolean>>;
+  picked: Partial<Record<ColorKey, boolean>>;
   /** Filament index for any other colour: it follows the closest ship colour. */
   follow(color: THREE.Color | string): number;
 }
@@ -132,14 +106,14 @@ export function planFilaments(p: ShipParams): FilamentPlan | null {
   const palette = filamentPalette(p);
   if (!palette) return null;
   const picks = parsePicks(p.filamentPicks);
-  const controls = new Map(ALL_CONTROLS.map((c) => [c.key, c]));
+  const controls = new Map(controlsOfType('color').map((c) => [c.key, c]));
   const keys = SHIP_COLOR_KEYS.filter((k) => !NOT_PRINTED.includes(k) && (controls.get(k)!.visibleIf?.(p) ?? true));
 
   const fil = palette.map((c) => lab(c));
-  const col = keys.map((k) => lab(p[k] as string));
+  const col = keys.map((k) => lab(p[k]));
   const w = keys.map((k) => (k === 'bottomColor' && p.waterlineModel ? 0.5 : (WEIGHT[k] ?? 1)));
   const fixed = keys.map((k) => (picks[k] !== undefined && picks[k]! <= palette.length ? picks[k]! - 1 : -1));
-  const assign = keys.map((_, i) => (fixed[i] >= 0 ? fixed[i] : nearestIndex(p[keys[i]] as string, palette)));
+  const assign = keys.map((_, i) => (fixed[i] >= 0 ? fixed[i] : nearestIndex(p[keys[i]], palette)));
 
   const SPREAD = 0.5;
   // Cost contribution of item i sitting on filament f, given everyone else.
@@ -190,12 +164,9 @@ export function planFilaments(p: ShipParams): FilamentPlan | null {
 
 /** Every colour setting replaced by its planned filament (textures are drawn from these). */
 export function snapParamColors(p: ShipParams, plan: FilamentPlan): ShipParams {
-  const out = { ...p } as unknown as Record<string, unknown>;
-  for (const k of SHIP_COLOR_KEYS) {
-    const s = plan.slot[k] ?? plan.follow(p[k] as string);
-    out[k] = plan.palette[s];
-  }
-  return out as unknown as ShipParams;
+  const out = { ...p };
+  for (const k of SHIP_COLOR_KEYS) out[k] = plan.palette[plan.slot[k] ?? plan.follow(p[k])];
+  return out;
 }
 
 /**

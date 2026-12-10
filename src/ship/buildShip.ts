@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import type { ShipParams } from '../params';
-import { boxAt, cylinderBetween, lerp, thickSurface, prism, offsetConvex } from './geometry';
+import type { ShipParams } from '../params/shipParams';
+import { lerp } from '../math';
+import { boxAt, cylinderBetween, thickSurface, prism, offsetConvex } from './geometry';
 import { planFilaments, snapParamColors, snapSceneColors } from './filaments';
 import { colorHull, HullShape, type HullRegion, type Socket } from './hull';
 import { makeFlagTexture, makeSailTexture } from './flagTexture';

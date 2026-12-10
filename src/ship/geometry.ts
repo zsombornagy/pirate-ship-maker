@@ -223,15 +223,6 @@ export function offsetConvex(poly: THREE.Vector2[], d: number): THREE.Vector2[] 
   });
 }
 
-export function smoothstep(e0: number, e1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
-}
-
-export function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
-
 /**
  * Checks that an indexed mesh is a closed 2-manifold with consistent winding:
  * every directed edge appears exactly once and its reverse exactly once.

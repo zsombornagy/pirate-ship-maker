@@ -1,8 +1,11 @@
-import { ALL_CONTROLS, DEFAULT_PARAMS, FILAMENT_SETTING_KEYS, sanitizeParams, type ShipParams } from './params';
+import { ALL_CONTROLS, SETTINGS_KEYS } from './controls';
+import { sanitizeParams } from './sanitize';
+import { DEFAULT_PARAMS, type ShipParams } from './shipParams';
 
 export interface Preset {
   id: string;
   name: string;
+  /** What differs from the default ship. */
   params: Partial<ShipParams>;
 }
 
@@ -11,7 +14,6 @@ export const PRESETS: Preset[] = [
     id: 'brigantine',
     name: 'Brigantine',
     params: {
-      ...DEFAULT_PARAMS,
       mastCount: 2,
       mastHeight: 24,
       length: 26,
@@ -25,7 +27,6 @@ export const PRESETS: Preset[] = [
     id: 'classic',
     name: 'Classic',
     params: {
-      ...DEFAULT_PARAMS,
       hullColor: '#5a3a22',
       stripeColor: '#d9a441',
       bottomColor: '#7a2e1f',
@@ -146,7 +147,6 @@ export const PRESETS: Preset[] = [
     id: 'ghost',
     name: 'Ghost Ship',
     params: {
-      ...DEFAULT_PARAMS,
       hullColor: '#2f3a38',
       stripeColor: '#55706a',
       bottomColor: '#1d2423',
@@ -173,23 +173,19 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-export function presetParams(preset: Preset, keepScene: ShipParams): ShipParams {
-  const merged = sanitizeParams({ ...DEFAULT_PARAMS, ...preset.params });
-  // Presets describe ships, not how you print or view them.
-  return {
-    ...merged,
-    printLength: keepScene.printLength,
-    minThickness: keepScene.minThickness,
-    waterlineModel: keepScene.waterlineModel,
-    stand: keepScene.stand,
-    printKit: keepScene.printKit,
-    pegClearance: keepScene.pegClearance,
-    showKitLayout: keepScene.showKitLayout,
-    ...Object.fromEntries(FILAMENT_SETTING_KEYS.map((k) => [k, keepScene[k]])),
-    showWater: keepScene.showWater,
-    animateSea: keepScene.animateSea,
-    rigging: keepScene.rigging,
-  };
+/** `ship`, but with the print and view settings of `current` (presets describe ships, not how you print or view them). */
+export function keepSettings(ship: ShipParams, current: ShipParams): ShipParams {
+  const out = { ...ship };
+  for (const key of SETTINGS_KEYS) copyParam(out, current, key);
+  return out;
+}
+
+function copyParam<K extends keyof ShipParams>(to: ShipParams, from: ShipParams, key: K): void {
+  to[key] = from[key];
+}
+
+export function applyPreset(preset: Preset, current: ShipParams): ShipParams {
+  return keepSettings(sanitizeParams({ ...DEFAULT_PARAMS, ...preset.params }), current);
 }
 
 /** Hand-picked palettes so random ships look intentional rather than clownish. */
@@ -211,16 +207,15 @@ const FLAG_COLORS = [
 /** Random ship. Shape keys are uniform in range; colors come from curated palettes. */
 export function randomParams(current: ShipParams, rnd: () => number = Math.random): ShipParams {
   const raw: Record<string, unknown> = { ...current };
-  const skip = new Set<string>(['printLength', 'minThickness', 'waterlineModel', 'stand', 'printKit', 'pegClearance', 'showKitLayout', ...FILAMENT_SETTING_KEYS, 'showWater', 'animateSea', 'rigging']);
   for (const c of ALL_CONTROLS) {
-    if (skip.has(c.key)) continue;
+    if (SETTINGS_KEYS.includes(c.key)) continue;
     if (c.type === 'range') {
       // Bias towards the middle of the range: average of two samples.
       const t = (rnd() + rnd()) / 2;
       raw[c.key] = c.min + t * (c.max - c.min);
     } else if (c.type === 'toggle') {
       raw[c.key] = rnd() < 0.7;
-    } else if (c.type === 'select') {
+    } else if (c.type === 'choice') {
       raw[c.key] = c.options[Math.floor(rnd() * c.options.length)].value;
     }
   }

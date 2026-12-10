@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, type ShipParams } from '../src/params';
-import { PRESETS, presetParams, randomParams } from '../src/presets';
+import { DEFAULT_PARAMS, type ShipParams } from '../src/params/shipParams';
+import { PRESETS, applyPreset, randomParams } from '../src/params/presets';
 import { HullShape } from '../src/ship/hull';
 import { isWatertight, thickSurface } from '../src/ship/geometry';
 
@@ -25,7 +25,7 @@ const variants: [string, ShipParams][] = [
   ['waterline', { ...DEFAULT_PARAMS, waterlineModel: true }],
   ['no castles', { ...DEFAULT_PARAMS, sternCastle: false, forecastle: false }],
   ['extreme', { ...DEFAULT_PARAMS, keelRocker: 1, bowSharpness: 1, sternFullness: 0, sheer: 4, tumblehome: 0.3, bowRake: 8 }],
-  ...PRESETS.map((p): [string, ShipParams] => [p.name, presetParams(p, DEFAULT_PARAMS)]),
+  ...PRESETS.map((p): [string, ShipParams] => [p.name, applyPreset(p, DEFAULT_PARAMS)]),
 ];
 
 describe('hull', () => {

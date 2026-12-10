@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PARAMS, sanitizeParams } from '../src/params';
+import { DEFAULT_PARAMS } from '../src/params/shipParams';
+import { sanitizeParams } from '../src/params/sanitize';
 import { decodeShip, encodeShip, History, readShipFromHash } from '../src/state';
 
 describe('share links', () => {
   it('round-trips a ship through the URL hash', () => {
-    const ship = { ...DEFAULT_PARAMS, length: 42, sailColor: '#123456', flagSymbol: 'swords' as const, jib: false };
+    const ship = { ...DEFAULT_PARAMS, length: 42, sailColor: '#123456' as const, flagSymbol: 'swords' as const, jib: false };
     const code = encodeShip(ship);
     expect(code).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(decodeShip(code)).toEqual(ship);

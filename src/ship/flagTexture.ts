@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { FlagSymbol } from '../params';
+import type { FlagSymbol } from '../params/shipParams';
 
 /**
  * Draw the flag on a canvas. All symbols are simple vector drawings made from
