@@ -19,7 +19,7 @@ import type { ShipParams } from './shipParams';
  *  - A renamed or removed parameter: a migration.
  * The tests fail until the latest base has exactly the current parameters.
  */
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 type RawShip = Record<string, unknown>;
 
@@ -44,11 +44,21 @@ const BASE_V1: Readonly<RawShip> = Object.freeze({
   showWater: true, animateSea: true,
 });
 
+/** Version 2: figureheads were removed. Never edit. */
+const BASE_V2: Readonly<RawShip> = Object.freeze(withoutFigurehead(BASE_V1));
+
 /** The base ship of every format version. */
-export const BASES: Readonly<Record<number, Readonly<RawShip>>> = { 1: BASE_V1 };
+export const BASES: Readonly<Record<number, Readonly<RawShip>>> = { 1: BASE_V1, 2: BASE_V2 };
 
 /** MIGRATIONS[n] turns a complete version-n ship into a version n + 1 ship. */
-const MIGRATIONS: Readonly<Record<number, (ship: RawShip) => RawShip>> = {};
+const MIGRATIONS: Readonly<Record<number, (ship: RawShip) => RawShip>> = {
+  1: withoutFigurehead,
+};
+
+function withoutFigurehead(ship: RawShip): RawShip {
+  const { figurehead: _figurehead, figureheadColor: _figureheadColor, ...rest } = ship;
+  return rest;
+}
 
 /** A complete ship of any known version, brought up to date and validated. */
 function upgrade(ship: RawShip, version: number): ShipParams {

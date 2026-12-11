@@ -29,7 +29,7 @@ describe('control schema', () => {
       { key: 'mastCount', label: '', type: 'range', min: 0, max: 3, step: 1 },
       { key: 'jib', label: '', type: 'toggle' },
       { key: 'hullColor', label: '', type: 'color' },
-      { key: 'figurehead', label: '', type: 'choice', options: [{ value: 'skull', label: '' }] },
+      { key: 'flagSymbol', label: '', type: 'choice', options: [{ value: 'skull', label: '' }] },
     ];
     const wrong: Control[] = [
       // @ts-expect-error a slider can't drive a boolean
@@ -38,8 +38,8 @@ describe('control schema', () => {
       { key: 'mastCount', label: '', type: 'toggle' },
       // @ts-expect-error a colour picker can't drive a choice
       { key: 'flagSymbol', label: '', type: 'color' },
-      // @ts-expect-error not one of the figurehead's values
-      { key: 'figurehead', label: '', type: 'choice', options: [{ value: 'dolphin', label: '' }] },
+      // @ts-expect-error not one of the flag symbol's values
+      { key: 'flagSymbol', label: '', type: 'choice', options: [{ value: 'dolphin', label: '' }] },
       // @ts-expect-error filamentPicks is not a colour
       { key: 'filamentPicks', label: '', type: 'color' },
     ];

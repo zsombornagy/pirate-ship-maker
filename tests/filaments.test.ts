@@ -179,11 +179,10 @@ describe('splitting the hull by colour', () => {
       const ship = buildShip(p);
       const whole = hullParts(collectPrintModel(ship.group, { lengthMm: p.printLength }).parts)[0];
       const split = hullParts(collectPrintModel(ship.group, { lengthMm: p.printLength }, { splitColors: true }).parts);
-      // A rare hull is already not quite closed at export precision; the split then leaves it whole.
-      if (isWatertight(weldSoup(whole.positions)).badEdges > 0) {
-        unsplittable++;
-        expect(split.length).toBe(1);
-      }
+      // A rare hull is not quite closed at export precision when exported whole (dropping zero-area
+      // slivers leaves edges unpaired). The split works from the closed solid instead, so it either
+      // leaves the hull whole or gives closed pieces (checked below).
+      if (isWatertight(weldSoup(whole.positions)).badEdges > 0) unsplittable++;
       for (const part of split) expect(soupVolume(part.positions), `${part.name} ${split.length} ${JSON.stringify(p)}`).toBeGreaterThan(0);
       if (split.length > 1) {
         for (const part of split) expect(isWatertight(weldSoup(part.positions)).badEdges, `${part.name} ${JSON.stringify(p)}`).toBe(0);

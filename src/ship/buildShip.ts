@@ -3,7 +3,6 @@ import type { ShipParams } from '../params/shipParams';
 import { createContext, type BuildContext } from './context';
 import { planFilaments, snapParamColors, snapSceneColors } from './filaments';
 import { colorHull, HullShape, type HullRegion, type Socket } from './hull';
-import { addFigurehead } from './parts/bow';
 import { addBalustrades, addDeckClutter, addHatches, addWheel } from './parts/deck';
 import { addBowsprit, addFlag, addJib, addMasts, addRigging, mastLayout } from './parts/rig';
 import { addAnchor, addCannons, addWales } from './parts/sides';
@@ -62,7 +61,6 @@ export function buildShip(params: ShipParams): BuiltShip {
   addFlag(k, masts);
   addTaffrail(k);
   addBalustrades(k);
-  addFigurehead(k);
   addOrnateStern(k);
   if (bowsprit) k.keepClear.push({ t: 0.95, radius: 2 });
   addDeckClutter(k);

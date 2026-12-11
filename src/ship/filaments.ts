@@ -79,7 +79,7 @@ const WEIGHT: Partial<Record<ColorKey, number>> = {
  * Small accents: they get a filament of their own, but built-in colours never
  * follow them (the dark gunport openings shouldn't turn the flag's colour).
  */
-const ACCENTS: ColorKey[] = ['flagColor', 'figureheadColor', 'gunportColor'];
+const ACCENTS: ColorKey[] = ['flagColor', 'gunportColor'];
 
 /** Painted-on details that don't print, and so don't take part in filament mode. */
 const NOT_PRINTED: ColorKey[] = ['emblemColor', 'flagSymbolColor'];

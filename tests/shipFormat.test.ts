@@ -17,9 +17,17 @@ describe('share links', () => {
   it('still open links made before the format was versioned', () => {
     // Made by v0.3.1: a diff against the defaults of the time, without a version.
     const old = 'eyJsZW5ndGgiOjQyLCJtYXN0Q291bnQiOjIsInNhaWxDb2xvciI6IiMxMjM0NTYiLCJqaWIiOmZhbHNlLCJmbGFnU3ltYm9sIjoic3dvcmRzIiwiZmlsYW1lbnRQaWNrcyI6Imh1bGxDb2xvcjoyIn0';
-    expect(decodeShipLink(old)).toEqual({ ...ship, figurehead: 'serpent' }); // the default when it was made
-    // The default ship of the time ("{}"): still the serpent it was, though the default is now the kraken.
-    expect(decodeShipLink('e30')).toEqual({ ...DEFAULT_PARAMS, figurehead: 'serpent' });
+    expect(decodeShipLink(old)).toEqual(ship);
+    expect(decodeShipLink('e30')).toEqual(DEFAULT_PARAMS); // the default ship of the time: "{}"
+  });
+
+  it('open version-1 links that still name a figurehead, without it', () => {
+    // Figureheads were removed in version 2; a version-1 link that set one opens as the same ship without it.
+    const v1 = btoa(JSON.stringify({ v: 1, length: 42, figurehead: 'kraken', figureheadColor: '#123456' })).replace(/=+$/, '');
+    const decoded = decodeShipLink(v1)!;
+    expect(decoded.length).toBe(42);
+    expect(decoded).not.toHaveProperty('figurehead');
+    expect(decoded).not.toHaveProperty('figureheadColor');
   });
 
   it('open the same ship after a default changes', () => {
