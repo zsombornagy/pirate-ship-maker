@@ -59,8 +59,11 @@ describe('buildShip', () => {
 
   it.each([
     ['default', { stand: true }],
-    ['every figurehead and max wobble', { figurehead: 'scroll', wobble: 1, deckClutter: 1 }],
+    ['scroll figurehead and max wobble', { figurehead: 'scroll', wobble: 1, deckClutter: 1 }],
     ['skull figurehead', { figurehead: 'skull', wobble: 0.8, seed: 99 }],
+    ['kraken figurehead', { figurehead: 'kraken', wobble: 1 }],
+    ['serpent figurehead', { figurehead: 'serpent', wobble: 1 }],
+    ['kraken on a tiny waterline print', { figurehead: 'kraken', waterlineModel: true, printLength: 60 }],
     ['waterline model', { waterlineModel: true, wobble: 0.6 }],
   ] as const)('every printable mesh is closed and outward-facing: %s', (_, patch) => {
     const ship = buildShip({ ...DEFAULT_PARAMS, ...patch });
@@ -141,12 +144,16 @@ describe('placement', () => {
   };
 
   it.each([
+    ['kraken', {}],
     ['serpent', {}],
     ['scroll', {}],
     ['skull', {}],
+    ['kraken', { beam: 14, bowRake: 8, forecastle: true, forecastleHeight: 3.5 }],
+    ['kraken', { beam: 4, bowRake: 0, sheer: 0 }],
     ['serpent', { beam: 14, bowRake: 8, forecastle: true, forecastleHeight: 3.5 }],
     ['scroll', { beam: 4, bowRake: 0, sheer: 0 }],
     ['skull', { wobble: 1, seed: 5, length: 50 }],
+    ['kraken', { wobble: 1, seed: 5, length: 50, printLength: 80 }],
   ] as const)('%s figurehead stays outside the hull (%o)', (figurehead, patch) => {
     const ship = buildShip({ ...DEFAULT_PARAMS, ...patch, figurehead });
     const st = ship.hull.station(1);
@@ -155,12 +162,27 @@ describe('placement', () => {
       if ((o as THREE.Mesh).isMesh && (o.name === 'figurehead' || o.name === 'figurehead-eye')) meshes.push(o as THREE.Mesh);
     });
     expect(meshes.length).toBeGreaterThan(0);
+    const hull = ship.hull;
+    /** Half the hull's width where the bow passes (y, z), or -1 if the hull isn't there. */
+    const halfWidth = (y: number, z: number) => {
+      let lo = 0.5, hi = 1;
+      for (let i = 0; i < 30; i++) {
+        const mid = (lo + hi) / 2;
+        const s = hull.station(mid);
+        if (hull.zAt(mid, THREE.MathUtils.clamp(y, s.keelY, s.railY), s) < z) lo = mid;
+        else hi = mid;
+      }
+      const s = hull.station(lo);
+      return y < s.keelY || y > s.railY ? -1 : hull.xAt(lo, y, s);
+    };
     let inside = 0;
     for (const mesh of meshes) {
-      for (const v of worldVerts(mesh)) {
+      const verts = worldVerts(mesh);
+      for (let i = 0; i < verts.length; i += 3) {
+        const v = verts[i];
         if (v.y > st.railY || v.y < st.keelY) continue; // no hull above the rail or below the keel
-        // Behind the stem at that height = inside (or cutting into) the bow.
-        if (v.z < ship.hull.zAt(1, v.y, st) - 0.02) inside++;
+        // Behind the stem, and closer in than the planking there = cutting into the bow.
+        if (v.z < hull.zAt(1, v.y, st) - 0.02 && Math.abs(v.x) < halfWidth(v.y, v.z) - 0.02) inside++;
       }
     }
     expect(inside).toBe(0);

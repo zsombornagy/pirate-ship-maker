@@ -17,22 +17,22 @@ describe('share links', () => {
   it('still open links made before the format was versioned', () => {
     // Made by v0.3.1: a diff against the defaults of the time, without a version.
     const old = 'eyJsZW5ndGgiOjQyLCJtYXN0Q291bnQiOjIsInNhaWxDb2xvciI6IiMxMjM0NTYiLCJqaWIiOmZhbHNlLCJmbGFnU3ltYm9sIjoic3dvcmRzIiwiZmlsYW1lbnRQaWNrcyI6Imh1bGxDb2xvcjoyIn0';
-    expect(decodeShipLink(old)).toEqual(ship);
-    expect(decodeShipLink('e30')).toEqual(DEFAULT_PARAMS); // the default ship: "{}"
+    expect(decodeShipLink(old)).toEqual({ ...ship, figurehead: 'serpent' }); // the default when it was made
+    // The default ship of the time ("{}"): still the serpent it was, though the default is now the kraken.
+    expect(decodeShipLink('e30')).toEqual({ ...DEFAULT_PARAMS, figurehead: 'serpent' });
   });
 
   it('open the same ship after a default changes', () => {
     const code = encodeShipLink(ship);
-    const before = DEFAULT_PARAMS.mastCount;
+    const before = { ...DEFAULT_PARAMS };
     try {
       DEFAULT_PARAMS.mastCount = 1;
-      DEFAULT_PARAMS.figurehead = 'skull';
+      DEFAULT_PARAMS.cannonsPerSide = 2;
       const decoded = decodeShipLink(code)!;
       expect(decoded.mastCount).toBe(2);
-      expect(decoded.figurehead).toBe('serpent'); // not in the link: the base's value, not the new default
+      expect(decoded.cannonsPerSide).toBe(6); // not in the link: the base's value, not the new default
     } finally {
-      DEFAULT_PARAMS.mastCount = before;
-      DEFAULT_PARAMS.figurehead = 'serpent';
+      Object.assign(DEFAULT_PARAMS, before);
     }
   });
 

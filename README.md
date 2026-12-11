@@ -6,12 +6,12 @@ Every part of the ship is generated from parameters, including the hull, castles
 
 **[▶ Try it live](https://zsombornagy.github.io/pirate-ship-maker/)**
 
-![The Pirate Ship Maker app: control panel on the left, a three-masted ship on an animated sea on the right](docs/screenshot-app.png)
+![A three-masted pirate ship with skull-and-crossbones sails on an animated sea, a gold kraken clinging to its bow](docs/screenshot-app.png)
 
 ## Features
 
 - **Modular, parametric ship.** Choose 0–3 masts with 0–3 sails each, a jib and bowsprit, a stern castle with lit windows, a forecastle, up to 14 cannons per side, a crow's nest, a ship's wheel, lanterns and a rudder.
-- **Details & character.** Choose a figurehead (serpent, scroll or skull) mounted on a carved head knee in front of the stem. Add a carved stern with gilded mouldings, corner columns and a crest on the taffrail, plus raised wales, planks with dark seams and staggered butt joints, gunports with hinged lids propped open, balustrades at the castle edges, iron mast bands, pennants, rope ladders, lanterns on the stern rails, a hanging anchor on its cathead, and deck clutter (barrels, crates, rope coils, cannonball piles).
+- **Details & character.** Choose a carved figurehead fixed along the stem under the bowsprit and sized to the bow: a kraken clinging to the bow with its arms wrapped back along the hull, a sea serpent with an open toothed jaw, a skull and crossbones, or a scroll. Add a carved stern with gilded mouldings, corner columns and a crest on the taffrail, plus raised wales, planks with dark seams and staggered butt joints, gunports with hinged lids propped open, balustrades at the castle edges, iron mast bands, pennants, rope ladders, lanterns on the stern rails, a hanging anchor on its cathead, and deck clutter (barrels, crates, rope coils, cannonball piles).
 - **Painted, weathered sails.** The sailcloth has panel seams, grime and patches. You can paint the flag's symbol on every sail, and a *Sail wear* slider tears ragged notches into the hems.
 - **Handmade wobble.** One slider makes the ship look hand-built rather than machined: rails sag between stanchions, the sheer line goes uneven, masts lean, yards sit crooked, sail hems turn ragged, and cannons aim a little off. The wobble is seeded, so a share link or a print reproduces exactly the same imperfections.
 - **More than 60 controls.** Hull length, beam, draft, freeboard, bow sharpness, stern fullness, sheer, keel rocker, overhangs, tumblehome, sail billow, mast rake and more.
@@ -44,6 +44,17 @@ Every part of the ship is generated from parameters, including the hull, castles
 **Print Settings.** Set the printed length and minimum wall thickness, and choose a waterline model, a display stand, or a kit.
 
 ![The app with the Print Settings section open and Display stand switched on, next to a brigantine on its display stand](docs/screenshot-print.png)
+
+## Figureheads
+
+Each figurehead is fixed along the stem on a carved bracket, from just above the water to under the bowsprit, so it is sized to the bow it sits on. The shapes are chunky on purpose, so they read from a distance and print as one closed part with the hull. The details are picked out in an accent colour.
+
+| | |
+|---|---|
+| ![A gold kraken climbing the stem of a brown ship, its long arms wrapped back along the hull and teal suckers on its curling front arms](docs/figurehead-kraken.png) | ![A pale green sea serpent with an open, toothed jaw and a gold horn rearing from the bow of the Ghost Ship](docs/figurehead-serpent.png) |
+| **Kraken** clinging to the bow, its arms wrapped back along the planking | **Sea serpent** with an open jaw, horns and spines |
+| ![A bone-white skull and crossbones on the bow of the black-and-red Sloop](docs/figurehead-skull.png) | ![A gold scroll with teal leaves curling forward from the bow of the red Galleon](docs/figurehead-scroll.png) |
+| **Skull** and crossbones | **Scroll**, the classic fiddlehead |
 
 ## How it works
 
@@ -85,7 +96,7 @@ Sails, the jib, flags and the rudder start as parametric surfaces `(u, v) → po
 - **Share links that last.** Links must round-trip, and untrusted input is clamped and filtered. Links store only what differs from a frozen base ship for their format version, so changing a default never changes an old link. A test fails if a parameter is added without a new format version.
 - **Kit pieces fit.** The hull stays watertight with the sockets cut in, on every preset and on 30 random ships at random print sizes. Pegs are closed solids, pieces lie flat on a shared floor without overlapping, the plate prints at exactly the assembled ship's scale, and the default kit fits a 256 mm bed.
 - **One part per filament.** Splitting the hull by color gives parts that are each closed, right side out, and that together fill exactly the original hull: no gaps, no overlaps. This is checked on every preset, waterline and kit hulls, thin walls, and 25 random ships, using the same vertex weld as the 3MF writer. A color band too thin to make a shell (like the sliver below the waterline on a waterline model) is detected and left to the main body. With a filament palette, every exported and previewed color must be one of the filaments.
-- **Nothing clips or floats.** No figurehead vertex may sit behind the stem (inside the bow), across several hull shapes. Lantern posts must stand on the rail, not over the open deck. Every printable part must be attached to the hull, directly or through other parts: two parts count as attached when their surfaces cross or touch, or one sits inside the other. This is checked on every preset at full wobble and on 48 random ships, including waterline models and tiny prints with thick walls. It caught deck clutter and balustrades hovering over the raked ends of the deck, a bowsprit that missed a steep bow deck, and a rudder hanging behind the transom of waterline models.
+- **Nothing clips or floats.** No figurehead may cut into the bow, for every figurehead across several hull shapes. Lantern posts must stand on the rail, not over the open deck. Every printable part must be attached to the hull, directly or through other parts: two parts count as attached when their surfaces cross or touch, or one sits inside the other. This is checked on every preset at full wobble and on 48 random ships, including waterline models and tiny prints with thick walls. It caught deck clutter and balustrades hovering over the raked ends of the deck, a bowsprit that missed a steep bow deck, and a rudder hanging behind the transom of waterline models.
 
 I also cross-checked the downloaded files with [trimesh](https://trimesh.org/). Every edge in the exported 3MF pairs up exactly once in each direction, so each part is a closed solid.
 

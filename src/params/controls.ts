@@ -189,9 +189,10 @@ export const CONTROL_SECTIONS = [
         type: 'choice',
         options: [
           { value: 'none', label: 'None' },
+          { value: 'kraken', label: 'Kraken' },
           { value: 'serpent', label: 'Serpent' },
-          { value: 'scroll', label: 'Scroll' },
           { value: 'skull', label: 'Skull' },
+          { value: 'scroll', label: 'Scroll' },
         ],
       },
       { key: 'figureheadColor', label: 'Figurehead', type: 'color', visibleIf: (p) => p.figurehead !== 'none' },

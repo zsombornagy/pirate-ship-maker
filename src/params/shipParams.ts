@@ -6,7 +6,7 @@
 /** A colour as "#rrggbb". */
 export type HexColor = `#${string}`;
 export type FlagSymbol = 'skull' | 'swords' | 'hourglass' | 'plain';
-export type Figurehead = 'none' | 'serpent' | 'scroll' | 'skull';
+export type Figurehead = 'none' | 'kraken' | 'serpent' | 'skull' | 'scroll';
 
 export interface ShipParams {
   // Hull
@@ -188,7 +188,7 @@ export const DEFAULT_PARAMS: ShipParams = {
   wobble: 0.35,
   seed: 7,
   wales: true,
-  figurehead: 'serpent',
+  figurehead: 'kraken',
   figureheadColor: '#d4af37',
   ornateStern: true,
   deckClutter: 0.5,

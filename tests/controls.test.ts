@@ -39,7 +39,7 @@ describe('control schema', () => {
       // @ts-expect-error a colour picker can't drive a choice
       { key: 'flagSymbol', label: '', type: 'color' },
       // @ts-expect-error not one of the figurehead's values
-      { key: 'figurehead', label: '', type: 'choice', options: [{ value: 'mermaid', label: '' }] },
+      { key: 'figurehead', label: '', type: 'choice', options: [{ value: 'dolphin', label: '' }] },
       // @ts-expect-error filamentPicks is not a colour
       { key: 'filamentPicks', label: '', type: 'color' },
     ];
