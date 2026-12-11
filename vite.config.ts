@@ -27,5 +27,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Many tests build whole ships; CI runners are a few times slower than a laptop.
+    testTimeout: 20000,
   },
 });

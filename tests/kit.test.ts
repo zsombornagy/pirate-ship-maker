@@ -64,7 +64,7 @@ describe('kit printing', () => {
       expect(signedVolume(solid)).toBeGreaterThan(0);
       ship.dispose();
     }
-  });
+  }, 60000);
 
   it('each peg sits inside its socket with the chosen clearance', () => {
     const p = kit({ pegClearance: 0.2 });
